@@ -940,6 +940,36 @@ String HumanReadableTimeValues :: ToString() const
    return ExpandTokens("%T");  // Yes, this must be here in the .cpp file!
 }
 
+static const char * _monthsOfYear[] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
+
+int HumanReadableTimeValues :: ParseMonthFromString(const char * monthStr)
+{
+   if (monthStr)
+      for (uint32 i=0; i<ARRAYITEMS(_monthsOfYear); i++)
+         if (Strncasecmp(monthStr, _monthsOfYear[i], 3) == 0) return i;
+   return -1;
+}
+
+const char * HumanReadableTimeValues :: GetMonthName(uint32 whichMonth)
+{
+   return muscleArrayIndexIsValid(whichMonth, _monthsOfYear) ? _monthsOfYear[whichMonth] : NULL;
+}
+
+static const char * _daysOfWeek[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+
+int HumanReadableTimeValues :: ParseDayOfWeekFromString(const char * dayOfWeekStr)
+{
+   if (dayOfWeekStr)
+      for (uint32 i=0; i<ARRAYITEMS(_daysOfWeek); i++)
+         if (Strncasecmp(dayOfWeekStr, _daysOfWeek[i], 3) == 0) return i;
+   return -1;
+}
+
+const char * HumanReadableTimeValues :: GetDayOfWeekName(uint32 whichDayOfWeek)
+{
+   return muscleArrayIndexIsValid(whichDayOfWeek, _daysOfWeek) ? _daysOfWeek[whichDayOfWeek] : NULL;
+}
+
 String HumanReadableTimeValues :: ExpandTokens(const String & origString) const
 {
    if (origString.IndexOf('%') < 0) return origString;
@@ -952,17 +982,14 @@ String HumanReadableTimeValues :: ExpandTokens(const String & origString) const
    (void) newString.Replace("%t", "%Y/%M/%D %h:%m:%s");
    (void) newString.Replace("%f", "%Y-%M-%D_%hh%mm%s");
 
-   static const char * _daysOfWeek[]   = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
-   static const char * _monthsOfYear[] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
-
    (void) newString.Replace("%Y", String("%1").Arg(GetYear()));
    (void) newString.Replace("%M", String("%1").Arg(GetMonth()+1,      "%02i"));
-   (void) newString.Replace("%Q", String("%1").Arg(_monthsOfYear[muscleClamp(GetMonth(), 0, (int)(ARRAYITEMS(_monthsOfYear)-1))]));
+   (void) newString.Replace("%Q", String("%1").Arg(GetMonthName(muscleClamp(GetMonth(), 0, (int)(ARRAYITEMS(_monthsOfYear)-1)))));
    (void) newString.Replace("%D", String("%1").Arg(GetDayOfMonth()+1, "%02i"));
    (void) newString.Replace("%d", String("%1").Arg(GetDayOfMonth()+1, "%02i"));
    (void) newString.Replace("%W", String("%1").Arg(GetDayOfWeek()+1,  "%02i"));
    (void) newString.Replace("%w", String("%1").Arg(GetDayOfWeek()+1,  "%02i"));
-   (void) newString.Replace("%q", String("%1").Arg(_daysOfWeek[muscleClamp(GetDayOfWeek(), 0, (int)(ARRAYITEMS(_daysOfWeek)-1))]));
+   (void) newString.Replace("%q", String("%1").Arg(GetDayOfWeekName(muscleClamp(GetDayOfWeek(), 0, (int)(ARRAYITEMS(_daysOfWeek)-1)))));
    (void) newString.Replace("%h", String("%1").Arg(GetHour(),           "%02i"));
    (void) newString.Replace("%m", String("%1").Arg(GetMinute(),         "%02i"));
    (void) newString.Replace("%s", String("%1").Arg(GetSecond(),         "%02i"));

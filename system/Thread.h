@@ -153,7 +153,7 @@ public:
      *                   remaining in the reply queue will be written into the uint32 this argument points to.
      * @returns B_NO_ERROR if (ref) was updated with a new reply-Message value
      *          B_TIMED_OUT if we reached the specified wakeup-time without any Messages becoming available
-     *          B_IO_READY if we returned because one of the sockets in a user-suppplied socket-set is ready-for-I/O,
+     *          B_IO_READY if we returned because one of the sockets in a user-supplied socket-set is ready-for-I/O,
      *          or some other error code if something else goes wrong.
      * @see GetOwnerThreadSocketSet() for details about advanced control of this method's behaviour.
      */
@@ -420,7 +420,7 @@ protected:
      *                   remaining in the Message Queue will be written into the uint32 this argument points to.
      * @returns B_NO_ERROR if (ref) was updated with a new Message value from the owning-Thread.
      *          B_TIMED_OUT if we reached the specified wakeup-time without any Messages becoming available
-     *          B_IO_READY if we returned because one of the sockets in a user-suppplied socket-set is ready-for-I/O,
+     *          B_IO_READY if we returned because one of the sockets in a user-supplied socket-set is ready-for-I/O,
      *          or some other error code if something else goes wrong.
      * @see GetInternalThreadSocketSet() for details about advanced control of this method's behaviour.
      */

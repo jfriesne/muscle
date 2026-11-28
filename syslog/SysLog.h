@@ -499,6 +499,30 @@ public:
    /** Returns a human-readable string showing the contents of this HumanReadableTimeValues object */
    String ToString() const;
 
+   /** Given an English month-name (such as "January" or "February", returns the associated
+     * month-index (e.g. 0 or 1, up to 11), or -1 if the month-name isn't recognized.
+     * @param monthStr a name to parse.  (parsing is case-insensitive; only the first three letters are used)
+     */
+   MUSCLE_NODISCARD static int ParseMonthFromString(const char * monthStr);
+
+   /** Given an English day-of-week-name (such as "Sunday" or "Monday", returns the associated
+     * day-of-week-index (e.g. 0 or 1, up to 6), or -1 if the day-of-week-name isn't recognized.
+     * @param dayOfWeekStr a name to parse.  (parsing is case-insensitive; only the first three letters are used)
+     */
+   MUSCLE_NODISCARD static int ParseDayOfWeekFromString(const char * dayOfWeekStr);
+
+   /** Given a month-value, returns the corresponding string (e.g. 0 returns "January",
+     * 1 returns "February", and so on.  If (whichMonth) isn't a valid month-value, returns NULL.
+     * @param whichMonth a month-index to get a human-readable English string for.  Zero-based.
+     */
+   MUSCLE_NODISCARD static const char * GetMonthName(uint32 whichMonth);
+
+   /** Given a day-of-week-value, returns the corresponding string (e.g. 0 returns "Sunday",
+     * 1 returns "Monday", and so on.  If (whichDayOfWeek) isn't a valid day-of-week-value, returns NULL.
+     * @param whichDayOfWeek a day-of-week-index to get a human-readable English string for.  Zero-based.
+     */
+   MUSCLE_NODISCARD static const char * GetDayOfWeekName(uint32 whichDayOfWeek);
+
 private:
    int _year;
    int _month;
