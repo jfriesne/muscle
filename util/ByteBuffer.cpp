@@ -207,7 +207,7 @@ ByteBufferRef GetByteBufferFromPool(uint32 numBytes, const uint8 * optBuffer) {r
 ByteBufferRef GetByteBufferFromPool(ObjectPool<ByteBuffer> & pool, uint32 numBytes, const uint8 * optBuffer)
 {
    ByteBufferRef ref(pool.ObtainObject());
-   if ((ref())&&(ref()->SetBuffer(numBytes, optBuffer).IsError())) ref.Reset();  // return NULL ref on out-of-memory
+   if (ref()->SetBuffer(numBytes, optBuffer).IsError()) ref.Reset();  // return NULL ref on out-of-memory
    return ref;
 }
 

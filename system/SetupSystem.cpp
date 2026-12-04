@@ -1658,24 +1658,16 @@ ConstSocketRef GetConstSocketRefFromPool(int fd, bool okayToClose, bool returnNU
       Socket * s = _socketPool.ObtainObject();
       ConstSocketRef ret(s);
 
-      if (s)
-      {
-         s->SetFileDescriptor(fd, okayToClose);
+      s->SetFileDescriptor(fd, okayToClose);
 #ifdef WIN32
-         // FogBugz #9911:  Make the socket un-inheritable, since that
-         // is the behavior you want 99% of the time.  (Anyone who wants
-         // to inherit the socket will have to either avoid calling this
-         // for those sockets, or call SetHandleInformation() again
-         // afterwards to reinstate the inherit-handle flag)
-         (void) SetHandleInformation((HANDLE)((ptrdiff)fd), HANDLE_FLAG_INHERIT, 0);
+      // FogBugz #9911:  Make the socket un-inheritable, since that
+      // is the behavior you want 99% of the time.  (Anyone who wants
+      // to inherit the socket will have to either avoid calling this
+      // for those sockets, or call SetHandleInformation() again
+      // afterwards to reinstate the inherit-handle flag)
+      (void) SetHandleInformation((HANDLE)((ptrdiff)fd), HANDLE_FLAG_INHERIT, 0);
 #endif
-         return ret;
-      }
-      else
-      {
-         if (okayToClose) CloseSocket(fd);
-         MRETURN_OUT_OF_MEMORY;
-      }
+      return ret;
    }
 }
 

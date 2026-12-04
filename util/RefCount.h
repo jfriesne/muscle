@@ -452,7 +452,7 @@ public:
       if (m)
       {
          newItem = static_cast<Item *>(m->ObtainObjectGeneric());
-         if (newItem) *newItem = *item;
+         *newItem = *item;
       }
       else newItem = CloneObject(*item);
 

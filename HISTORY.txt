@@ -9,6 +9,9 @@ key:  - new feature
      contains the process-killing signal's name even when core was dumped.
    - Added ParseMonthFromString(), GetMonthName(), ParseDayOfWeekFromString(),
      and GetDayOfWeekName() static methods to the HumanReadableTimeValues class.
+   o Changed ObjectPool::ObtainObject() to never return NULL, so that callers
+     no longer have to manually check its return value.  Instead it now will
+     throw std::bad_alloc on failure, the same as the new operator would.
    * Win32 implementation of ChildProcessDataIO didn't deliver the child
      process's last stdout bytes before indicating EOF from Read().  Fixed.
    * Tweaked Connect() and ConnectAsync() to handle non-canonical

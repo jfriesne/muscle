@@ -46,13 +46,9 @@ public:
          while(q.GetNumItems() < x)
          {
             TestItemRef tRef(_pool.ObtainObject());
-            if (tRef())
-            {
-               muscleSprintf(buf, "-" UINT32_FORMAT_SPEC, ++counter);
-               tRef()->SetName(prefix+buf);
-               (void) q.AddTail(tRef);
-            }
-            else MWARN_OUT_OF_MEMORY;
+            muscleSprintf(buf, "-" UINT32_FORMAT_SPEC, ++counter);
+            tRef()->SetName(prefix+buf);
+            (void) q.AddTail(tRef);
          }
          while(q.GetNumItems() > x) (void) q.RemoveTail();
 

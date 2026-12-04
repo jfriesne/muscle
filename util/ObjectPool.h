@@ -45,8 +45,10 @@ public:
      * Useful for handling different types of ObjectPool interchangably.
      * Note that the caller is responsible for deleting or recycling
      * the returned object!
+     * @note this method never returns NULL.  If an Object cannot be
+     *       allocated, then this method will throw bad_alloc.
      */
-   MUSCLE_NODISCARD virtual void * ObtainObjectGeneric() = 0;
+   MUSCLE_NODISCARD MUSCLE_NEVER_RETURNS_NULL virtual void * ObtainObjectGeneric() = 0;
 };
 
 /** An interface that must be implemented by all ObjectPool classes.
@@ -182,9 +184,12 @@ public:
     *  You are responsible for calling ReleaseObject() on this object
     *  when you are done with it.
     *  This method is thread-safe.
-    *  @return a new Object, or NULL if out of memory.
+    *  @return a new Object, that the caller is responsible for freeing
+    *          by passing to ReleaseObject() when done with it.
+    *  @note this method never returns NULL.  If an Object cannot be
+    *        allocated, then this method will throw bad_alloc.
     */
-   MUSCLE_NODISCARD Object * ObtainObject()
+   MUSCLE_NODISCARD MUSCLE_NEVER_RETURNS_NULL Object * ObtainObject()
    {
 #ifdef DISABLE_OBJECT_POOLING
       Object * ret = new Object;
@@ -196,10 +201,7 @@ public:
          DECLARE_MUTEXGUARD(_mutex);
          ret = ObtainObjectAux();
       }
-
-      if (ret) ret->SetManager(this);
-          else MWARN_OUT_OF_MEMORY;
-
+      ret->SetManager(this);
       return ret;
 #endif
    }
@@ -229,8 +231,11 @@ public:
       }
    }
 
-   /** AbstractObjectGenerator API:  Useful for polymorphism */
-   MUSCLE_NODISCARD virtual void * ObtainObjectGeneric() {return ObtainObject();}
+   /** AbstractObjectGenerator API:  Useful for polymorphism
+    *  @note this method never returns NULL.  If an Object cannot be
+    *        allocated, then this method will throw bad_alloc.
+    */
+   MUSCLE_NODISCARD MUSCLE_NEVER_RETURNS_NULL virtual void * ObtainObjectGeneric() {return ObtainObject();}
 
    /** AbstractObjectRecycler API:  Useful for polymorphism
      * @param obj the object to recycle
@@ -378,8 +383,7 @@ public:
             for (uint32 i=0; i<numToAllocate; i++)
             {
                arrayPtr[i] = this->ObtainObjectAux();
-               if (arrayPtr[i] != NULL) numValid++;
-                                   else {ret = B_OUT_OF_MEMORY; break;}
+               numValid++;
             }
             for (int32 i=((int32)numValid)-1; i>=0; i--)
             {
@@ -588,7 +592,7 @@ private:
 
       // Note:  this method assumes a node is available!  Don't call it without
       //        calling HasAvailableNodes() first to check, or you will crash!
-      MUSCLE_NODISCARD ObjectNode * ObtainObjectNode()
+      MUSCLE_NODISCARD MUSCLE_NEVER_RETURNS_NULL ObjectNode * ObtainObjectNode()
       {
          ObjectNode * node = &_nodes[_data.GetFirstFreeNodeIndex()];
          _data.PopObjectNode(node);
@@ -700,9 +704,11 @@ private:
    };
 #endif
 
-   // Must be called with _mutex locked!   Returns either NULL, or a pointer to a
-   // newly allocated Object.
-   MUSCLE_NODISCARD Object * ObtainObjectAux()
+   /*/ Must be called with _mutex locked!
+    *  @note this method never returns NULL.  If an Object cannot be
+    *        allocated, then this method will throw bad_alloc.
+    */
+   MUSCLE_NODISCARD MUSCLE_NEVER_RETURNS_NULL Object * ObtainObjectAux()
    {
       Object * ret = NULL;
       if ((_firstSlab)&&(_firstSlab->HasAvailableNodes()))
@@ -726,7 +732,13 @@ private:
                                    else slab->AppendToSlabList();  // could happen, if NUM_OBJECTS_PER_SLAB==1
          _curPoolSize += NUM_OBJECTS_PER_SLAB;
       }
+
       if (ret) --_curPoolSize;
+      else
+      {
+         MWARN_OUT_OF_MEMORY;
+         throw std::bad_alloc();
+      }
       return ret;
    }
 

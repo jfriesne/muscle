@@ -45,42 +45,38 @@ status_t PathMatcher :: PutPathString(const String & path, const ConstQueryFilte
    if (path.HasChars())
    {
       StringMatcherQueue * newQ = GetStringMatcherQueuePool()->ObtainObject();
-      if (newQ)
+      StringMatcherQueueRef qRef(newQ);
+
+      StringMatcherRef::ItemPool * smPool = GetStringMatcherPool();
+      String temp;
+      int32 lastSlashPos = -1;
+      int32 slashPos = 0;
+      while(slashPos >= 0)
       {
-         StringMatcherQueueRef qRef(newQ);
-
-         StringMatcherRef::ItemPool * smPool = GetStringMatcherPool();
-         String temp;
-         int32 lastSlashPos = -1;
-         int32 slashPos = 0;
-         while(slashPos >= 0)
+         slashPos = path.IndexOf('/', lastSlashPos+1);
+         temp = path.Substring(lastSlashPos+1, (slashPos >= 0) ? slashPos : (int32)path.Length());
+         StringMatcherRef smRef;
+         if (strcmp(temp(), "*") != 0)
          {
-            slashPos = path.IndexOf('/', lastSlashPos+1);
-            temp = path.Substring(lastSlashPos+1, (slashPos >= 0) ? slashPos : (int32)path.Length());
-            StringMatcherRef smRef;
-            if (strcmp(temp(), "*") != 0)
-            {
-               smRef.SetRef(smPool->ObtainObject());
-               MRETURN_OOM_ON_NULL(smRef());
-               MRETURN_ON_ERROR(smRef()->SetPattern(temp()));
-            }
-            MRETURN_ON_ERROR(newQ->GetStringMatchers().AddTail(smRef));
-            lastSlashPos = slashPos;
+            smRef.SetRef(smPool->ObtainObject());
+            MRETURN_ON_ERROR(smRef()->SetPattern(temp()));
          }
-
-         const uint32 depth = newQ->GetStringMatchers().GetNumItems();
-         Hashtable<String, PathMatcherEntry> * subTable = _entries.GetOrPut(depth);
-         if (subTable == NULL) MRETURN_OUT_OF_MEMORY;
-
-         const PathMatcherEntry * oldPME = subTable->Get(path);
-         const bool alreadyHadFilter = ((oldPME)&&(oldPME->GetFilter()() != NULL));
-         if (subTable->Put(path, PathMatcherEntry(qRef, optFilter)).IsOK(ret))
-         {
-            if (alreadyHadFilter != (optFilter() != NULL)) _numFilters += (optFilter() ? 1 : -1);
-            return B_NO_ERROR;
-         }
-         else if (subTable->IsEmpty()) (void) _entries.Remove(depth);
+         MRETURN_ON_ERROR(newQ->GetStringMatchers().AddTail(smRef));
+         lastSlashPos = slashPos;
       }
+
+      const uint32 depth = newQ->GetStringMatchers().GetNumItems();
+      Hashtable<String, PathMatcherEntry> * subTable = _entries.GetOrPut(depth);
+      if (subTable == NULL) MRETURN_OUT_OF_MEMORY;
+
+      const PathMatcherEntry * oldPME = subTable->Get(path);
+      const bool alreadyHadFilter = ((oldPME)&&(oldPME->GetFilter()() != NULL));
+      if (subTable->Put(path, PathMatcherEntry(qRef, optFilter)).IsOK(ret))
+      {
+         if (alreadyHadFilter != (optFilter() != NULL)) _numFilters += (optFilter() ? 1 : -1);
+         return B_NO_ERROR;
+      }
+      else if (subTable->IsEmpty()) (void) _entries.Remove(depth);
    }
    return ret;
 }

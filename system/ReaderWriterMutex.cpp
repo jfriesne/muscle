@@ -292,15 +292,7 @@ ReaderWriterMutex::ThreadState * ReaderWriterMutex :: GetOrAllocateThreadState(H
    ts = table.PutAndGet(tid);
    if (ts == NULL) return NULL;
 
-   if (okayToAllocateWC)
-   {
-      ts->_waitConditionRef = RefCountableWaitConditionRef(_waitConditionPool.ObtainObject());
-      if (ts->_waitConditionRef() == NULL)
-      {
-         (void) table.Remove(tid);  // roll back!
-         return NULL;
-      }
-   }
+   if (okayToAllocateWC) ts->_waitConditionRef = RefCountableWaitConditionRef(_waitConditionPool.ObtainObject());
    return ts;
 }
 

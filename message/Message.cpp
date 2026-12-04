@@ -16,13 +16,13 @@ static DummyConstMessageRef _emptyMsgRef(_messagePool.GetDefaultObject());
 const ConstMessageRef & GetEmptyMessageRef() {return _emptyMsgRef;}
 
 // NOLINTBEGIN -- avoid clang-tidy warnings about X not being in parentheses
-#define DECLARECLONE(X)                             \
-   AbstractDataArrayRef X :: Clone() const          \
-   {                                                \
-      AbstractDataArrayRef ref(NEWFIELD(X));        \
-      if (ref()) *(static_cast<X*>(ref())) = *this; \
-      return ref;                                   \
-   }                                                \
+#define DECLARECLONE(X)                      \
+   AbstractDataArrayRef X :: Clone() const   \
+   {                                         \
+      AbstractDataArrayRef ref(NEWFIELD(X)); \
+      *(static_cast<X*>(ref())) = *this;     \
+      return ref;                            \
+   }                                         \
    MUSCLE_ABSORB_SEMICOLON
 // NOLINTEND
 
@@ -37,89 +37,57 @@ const ConstMessageRef & GetEmptyMessageRef() {return _emptyMsgRef;}
 MessageRef GetMessageFromPool(uint32 what)
 {
    MessageRef ref(_messagePool.ObtainObject());
-   if (ref())
-   {
-      ref()->what = what;
-      return ref;
-   }
-   else MRETURN_OUT_OF_MEMORY;
+   ref()->what = what;
+   return ref;
 }
 
 MessageRef GetMessageFromPool(const Message & copyMe)
 {
    MessageRef ref(_messagePool.ObtainObject());
-   if (ref())
-   {
-      *(ref()) = copyMe;
-      return ref;
-   }
-   else MRETURN_OUT_OF_MEMORY;
+   *(ref()) = copyMe;
+   return ref;
 }
 
 MessageRef GetMessageFromPool(const uint8 * flatBytes, uint32 numBytes)
 {
    MessageRef ref(_messagePool.ObtainObject());
-   if (ref())
-   {
-      MRETURN_ON_ERROR(ref()->UnflattenFromBytes(flatBytes, numBytes));
-      return ref;
-   }
-   else MRETURN_OUT_OF_MEMORY;
+   MRETURN_ON_ERROR(ref()->UnflattenFromBytes(flatBytes, numBytes));
+   return ref;
 }
 
 MessageRef GetMessageFromPool(ObjectPool<Message> & pool, uint32 what)
 {
    MessageRef ref(pool.ObtainObject());
-   if (ref())
-   {
-      ref()->what = what;
-      return ref;
-   }
-   else MRETURN_OUT_OF_MEMORY;
+   ref()->what = what;
+   return ref;
 }
 
 MessageRef GetMessageFromPool(ObjectPool<Message> & pool, const Message & copyMe)
 {
    MessageRef ref(pool.ObtainObject());
-   if (ref())
-   {
-      *(ref()) = copyMe;
-      return ref;
-   }
-   else MRETURN_OUT_OF_MEMORY;
+   *(ref()) = copyMe;
+   return ref;
 }
 
 MessageRef GetMessageFromPool(ObjectPool<Message> & pool, const uint8 * flatBytes, uint32 numBytes)
 {
    MessageRef ref(pool.ObtainObject());
-   if (ref())
-   {
-      MRETURN_ON_ERROR(ref()->UnflattenFromBytes(flatBytes, numBytes));
-      return ref;
-   }
-   else MRETURN_OUT_OF_MEMORY;
+   MRETURN_ON_ERROR(ref()->UnflattenFromBytes(flatBytes, numBytes));
+   return ref;
 }
 
 MessageRef GetLightweightCopyOfMessageFromPool(const Message & copyMe)
 {
    MessageRef ref(_messagePool.ObtainObject());
-   if (ref())
-   {
-      ref()->BecomeLightweightCopyOf(copyMe);
-      return ref;
-   }
-   else MRETURN_OUT_OF_MEMORY;
+   ref()->BecomeLightweightCopyOf(copyMe);
+   return ref;
 }
 
 MessageRef GetLightweightCopyOfMessageFromPool(ObjectPool<Message> & pool, const Message & copyMe)
 {
    MessageRef ref(pool.ObtainObject());
-   if (ref())
-   {
-      ref()->BecomeLightweightCopyOf(copyMe);
-      return ref;
-   }
-   else MRETURN_OUT_OF_MEMORY;
+   ref()->BecomeLightweightCopyOf(copyMe);
+   return ref;
 }
 
 template <class DataType> class FixedSizeDataArray : public AbstractDataArray
@@ -2810,7 +2778,7 @@ AbstractDataArrayRef MessageField :: CreateDataArray(uint32 typeCode) const
       case B_TAG_TYPE:     ada.SetRef(NEWFIELD(TagDataArray));     break;
       default:
          ada.SetRef(NEWFIELD(ByteBufferDataArray));
-         if (ada()) (static_cast<ByteBufferDataArray*>(ada()))->SetTypeCode(typeCode);
+         (static_cast<ByteBufferDataArray*>(ada()))->SetTypeCode(typeCode);
          break;
    }
    return ada;

@@ -206,7 +206,7 @@ private:
       // Demand-create a new table and add it to our tables-cache for potential re-use later by others
       ImmutableHashtableType * newObj = _pool.ObtainObject();
       ConstImmutableHashtableTypeRef newRef(newObj);
-      Hashtable<KeyType, ValueType> * newTab = newObj ? &newObj->_table : NULL;
+      Hashtable<KeyType, ValueType> * newTab = &newObj->_table;
       if ((newTab)&&(newTab->EnsureSize(newSize,true).IsOK()))
       {
          // Copy over all of the old table's contents, but with our one update applied to the new table

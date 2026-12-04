@@ -1722,7 +1722,7 @@ GetNewDataNode(const String & name, const ConstMessageRef & initialValue)
    static DataNodeRef::ItemPool _nodePool;
 
    DataNodeRef ret(_nodePool.ObtainObject());
-   if (ret()) ret()->Init(name, initialValue);
+   ret()->Init(name, initialValue);
    return ret;
 }
 
