@@ -120,6 +120,12 @@ public:
    /** To be implemented by each subclass */
    MUSCLE_NODISCARD virtual uint32 TemplatedTypeCode() const = 0;
 
+   /** Called on a newly-cloned array.  Should be implemented to ensure that the items this array references
+     * can be modified independently of the items in the array this array was cloned from.
+     * @returns B_NO_ERROR on success, or another value on failure.
+     */
+   virtual status_t MakeIndependent() = 0;
+
 protected:
    /** Must be implemented by each subclass to return true iff (rhs) is of the same type
     *  and has the same data as (*this).  The TypeCode() and GetNumItems() of (rhs) are
@@ -209,7 +215,6 @@ protected:
 private:
    MUSCLE_NODISCARD const AbstractDataArray * GetArray() const {return static_cast<AbstractDataArray *>(GetInlineItemAsRefCountableRef()());}
    MUSCLE_NODISCARD AbstractDataArray * GetArray() {return static_cast<AbstractDataArray *>(GetInlineItemAsRefCountableRef()());}
-   AbstractDataArrayRef GetArrayRef() const {AbstractDataArrayRef ret; (void) ret.SetFromRefCountableRef(GetInlineItemAsRefCountableRef()); return ret;}
    MUSCLE_NODISCARD uint32 GetNumItemsInFlattenedBuffer(const uint8 * bytes, uint32 numBytes) const;
 
    // single-item implementation of the AbstractDataArray methods

@@ -16,13 +16,14 @@ static DummyConstMessageRef _emptyMsgRef(_messagePool.GetDefaultObject());
 const ConstMessageRef & GetEmptyMessageRef() {return _emptyMsgRef;}
 
 // NOLINTBEGIN -- avoid clang-tidy warnings about X not being in parentheses
-#define DECLARECLONE(X)                      \
-   AbstractDataArrayRef X :: Clone() const   \
-   {                                         \
-      AbstractDataArrayRef ref(NEWFIELD(X)); \
-      *(static_cast<X*>(ref())) = *this;     \
-      return ref;                            \
-   }                                         \
+#define DECLARECLONE(X)                           \
+   AbstractDataArrayRef X :: Clone() const        \
+   {                                              \
+      AbstractDataArrayRef ref(NEWFIELD(X));      \
+      *(static_cast<X*>(ref())) = *this;          \
+      MRETURN_ON_ERROR(ref()->MakeIndependent()); \
+      return ref;                                 \
+   }                                              \
    MUSCLE_ABSORB_SEMICOLON
 // NOLINTEND
 
@@ -133,7 +134,7 @@ public:
 
    virtual bool IsFlattenable() const {return true;}
 
-   const DataType & ItemAt(int i) const {return _data[i];}
+   const DataType & ItemAt(uint32 i) const {return _data[i];}
 
    FixedSizeDataArray<DataType> & operator=(const FixedSizeDataArray<DataType> & rhs)
    {
@@ -199,6 +200,8 @@ public:
       p.printf("%p\n", tag());
    }
 
+   virtual status_t MakeIndependent() {return B_NO_ERROR;}  // we won't try to handle separation of user-tag types
+
 protected:
    virtual void Print(const OutputPrinter & p, uint32) const
    {
@@ -250,6 +253,8 @@ public:
 
    virtual uint32 TemplatedTypeCode() const {return ItemTypeCode;}
 
+   virtual status_t MakeIndependent() {return B_NO_ERROR;}  // nothing to do, as Rects and Points are stored by-value anyway
+
 protected:
    virtual void Print(const OutputPrinter & p, uint32) const
    {
@@ -300,6 +305,8 @@ public:
 
    // Flattenable interface
    virtual uint32 TemplatedFlattenedSize(uint32 maxItemsToFlatten) const {return muscleMin(maxItemsToFlatten, this->_data.GetNumItems()) * sizeof(DataType);}
+
+   virtual status_t MakeIndependent() {return B_NO_ERROR;}  // nothing to do, as we don't share any objects anyway
 
 protected:
    virtual const char * GetFormatString() const = 0;
@@ -560,6 +567,8 @@ public:
       return TypeCode() + GetNumItems();  // Best we can do, since pointer equivalence is not well defined
    }
 
+   virtual status_t MakeIndependent() {return B_NO_ERROR;}  // nothing to do, as we don't share any objects anyway
+
 protected:
    virtual void Print(const OutputPrinter & p, uint32) const
    {
@@ -737,6 +746,18 @@ public:
       return ret;
    }
 
+   virtual status_t MakeIndependent()
+   {
+      const uint32 numItems = GetNumItems();
+      for (uint32 i=0; i<numItems; i++)
+      {
+         const ByteBufferRef cloneBuf = _data[i]() ? _data[i]()->FlattenToByteBuffer() : GetByteBufferFromPool();
+         MRETURN_ON_ERROR(cloneBuf);
+         _data[i] = cloneBuf;
+      }
+      return B_NO_ERROR;
+   }
+
 protected:
    /** Overridden to compare objects instead of merely the pointers to them */
    virtual bool AreContentsEqual(const AbstractDataArray * rhs) const
@@ -832,6 +853,19 @@ public:
       return ret;
    }
 
+   virtual status_t MakeIndependent()
+   {
+      const uint32 numItems = GetNumItems();
+      for (uint32 i=0; i<numItems; i++)
+      {
+         const Message * origMsg = this->ItemAt(i)();
+         MessageRef newMsg = origMsg ? GetMessageFromPool(*origMsg) : GetMessageFromPool();
+         MRETURN_ON_ERROR(newMsg);
+         _data[i] = newMsg;
+      }
+      return B_NO_ERROR;
+   }
+
 protected:
    /** Overridden to compare objects instead of merely the pointers to them */
    virtual bool AreContentsEqual(const AbstractDataArray * rhs) const
@@ -841,8 +875,8 @@ protected:
 
       for (int32 i=GetLastValidIndex(); i>=0; i--)
       {
-         const Message * myMsg  = static_cast<const Message *>(this->ItemAt(i)());
-         const Message * hisMsg = static_cast<const Message *>(trhs->ItemAt(i)());
+         const Message * myMsg  = this->ItemAt(i)();
+         const Message * hisMsg = trhs->ItemAt(i)();
          if (AreMessagePointersDeeplyEqual(myMsg, hisMsg) == false) return false;
       }
       return true;
@@ -887,6 +921,8 @@ public:
       MRETURN_ON_ERROR(this->_data.EnsureSize(numElements, true));
       return unflat.ReadFlatsWithLengthPrefixes(this->_data.HeadPointer(), numElements);
    }
+
+   virtual status_t MakeIndependent() {return B_NO_ERROR;}  // nothing to do, as we don't share any objects anyway
 };
 
 class StringDataArray : public VariableSizeFlatObjectArray<String>
@@ -2789,11 +2825,16 @@ status_t MessageField :: EnsurePrivate()
    switch(_state)
    {
       case FIELD_STATE_ARRAY:
-         if (GetArrayRef().IsRefPrivate() == false) MRETURN_ON_ERROR(SetInlineItemAsRefCountableRef(GetArray()->Clone().GetRefCountableRef()));
+         if (GetInlineItemAsRefCountableRef().IsRefPrivate() == false)
+         {
+            AbstractDataArrayRef clone = GetArray()->Clone();
+            MRETURN_ON_ERROR(clone);
+            MRETURN_ON_ERROR(SetInlineItemAsRefCountableRef(clone));
+         }
       break;
 
       case FIELD_STATE_INLINE:
-         if (_dataType == DATA_TYPE_REF)
+         if ((_dataType == DATA_TYPE_REF)&&(_typeCode != B_TAG_TYPE))
          {
             const RefCountableRef & rcRef = GetInlineItemAsRefCountableRef();
             if ((rcRef())&&(rcRef.IsRefPrivate() == false))

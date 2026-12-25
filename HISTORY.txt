@@ -16,6 +16,9 @@ key:  - new feature
      process's last stdout bytes before indicating EOF from Read().  Fixed.
    * Tweaked Connect() and ConnectAsync() to handle non-canonical
      loopback IP addresses (e.g. fe80::1@1) more gracefully.
+   * Deep-copied Message objects would still share references to ByteBuffer
+     or Message child-objects in Message or raw-data fields that contained
+     more than one value.  Fixed so that they are now properly separated.
 
 9.94 - Released 10/22/2026
    - Moved the SSL-specific classes out of dataio and iogateway and into
