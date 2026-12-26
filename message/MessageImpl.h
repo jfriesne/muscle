@@ -120,16 +120,20 @@ public:
    /** To be implemented by each subclass */
    MUSCLE_NODISCARD virtual uint32 TemplatedTypeCode() const = 0;
 
-   /** Called on a newly-cloned array.  Should be implemented to ensure that the items this array references
+   /** Called on a newly-cloned array.  May be implemented to ensure that the items this array references
      * can be modified independently of the items in the array this array was cloned from.
      * @returns B_NO_ERROR on success, or another value on failure.
+     * @note Default implementation just returns B_NO_ERROR with no side effects.
      */
-   virtual status_t MakeIndependent() = 0;
+   virtual status_t MakeIndependent() {return B_NO_ERROR;}
 
 protected:
    /** Must be implemented by each subclass to return true iff (rhs) is of the same type
     *  and has the same data as (*this).  The TypeCode() and GetNumItems() of (rhs) are
     *  guaranteed to equal those of this AbstractDataArray.  Called by IsEqualTo().
+    *  @note Before calling this method, check that (this) and (rhs) both have the same number
+    *        of items in them.  The subclass implementations of this method won't check because
+    *        they assume that the caller has already done so.
     */
    MUSCLE_NODISCARD virtual bool AreContentsEqual(const AbstractDataArray * rhs) const = 0;
 
@@ -423,6 +427,12 @@ private:
    {
       // No assert here, since we also use this method to grab the array object
       const RefCountableRef * p MUSCLE_MAY_ALIAS = reinterpret_cast<const RefCountableRef *>(_union._data); return *p;
+   }
+
+   MUSCLE_NODISCARD RefCountableRef & GetInlineItemAsRefCountableRef()
+   {
+      // No assert here, since we also use this method to grab the array object
+      RefCountableRef * p MUSCLE_MAY_ALIAS = reinterpret_cast<RefCountableRef *>(_union._data); return *p;
    }
 
    uint32 _typeCode; // B_*_TYPE for this field

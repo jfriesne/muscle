@@ -3,6 +3,7 @@
 #ifndef MuscleByteBuffer_h
 #define MuscleByteBuffer_h
 
+#include "util/Cloneable.h"
 #include "util/FlatCountable.h"
 #include "util/OutputPrinter.h"
 #include "util/String.h"
@@ -13,7 +14,7 @@ class SeekableDataIO;
 class IMemoryAllocationStrategy;
 
 /** This class is used to hold a dynamically-resizable buffer of raw bytes (aka uint8s), and is also Flattenable and RefCountable. */
-class MUSCLE_NODISCARD ByteBuffer : public FlatCountable
+class MUSCLE_NODISCARD ByteBuffer MUSCLE_FINAL_CLASS : public FlatCountable, public Cloneable
 {
 public:
    /** Constructs a ByteBuffer that holds the specified bytes.
@@ -266,6 +267,18 @@ protected:
      * @param copyFrom the object to copy data from
      */
    virtual status_t CopyFromImplementation(const Flattenable & copyFrom);
+
+   /** Deliberately overridden this way so that the returned ByteBuffer will not inherit our custom allocation-strategy, if we have one */
+   MUSCLE_NODISCARD virtual Cloneable * CloneImp() const
+   {
+      ByteBuffer * ret = new ByteBuffer(GetNumBytes(), GetBuffer());
+      if (ret->GetNumBytes() == GetNumBytes()) return ret;
+      else
+      {
+         delete ret;  // SetBuffer() must have failed in the ByteBuffer ctor, so let's propagate the error rather than swallowing it
+         return NULL;
+      }
+   }
 
 private:
    status_t SetNumBytesWithExtraSpace(uint32 newNumValidBytes, bool allocExtra);

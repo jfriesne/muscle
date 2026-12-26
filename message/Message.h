@@ -954,7 +954,16 @@ public:
    {
       ConstFlatCountableRef fcRef;
       MRETURN_ON_ERROR(FindFlat(fieldName, index, fcRef));
-      return writeValueHere.SetFromRefCountableRef(fcRef);
+
+      const status_t ret = writeValueHere.SetFromRefCountableRef(fcRef);
+      if ((ret == B_TYPE_MISMATCH)&&(typeid(T) == typeid(ByteBuffer)))
+      {
+         // special case, for when the caller wants the object's flattened-data-bytes rather than the object itself
+         const ByteBufferRef bufRef = fcRef()->FlattenToByteBuffer();
+         MRETURN_ON_ERROR(bufRef);
+         return writeValueHere.SetFromRefCountableRef(bufRef);
+      }
+      else return ret;
    }
 
    /** Templated convenience method; same as the above method but also performs any necessary downcasting of
@@ -969,7 +978,16 @@ public:
    {
       FlatCountableRef fcRef;
       MRETURN_ON_ERROR(FindFlat(fieldName, index, fcRef));
-      return writeValueHere.SetFromRefCountableRef(fcRef);
+
+      const status_t ret = writeValueHere.SetFromRefCountableRef(fcRef);
+      if ((ret == B_TYPE_MISMATCH)&&(typeid(T) == typeid(ByteBuffer)))
+      {
+         // special case, for when the caller wants the object's flattened-data-bytes rather than the object itself
+         const ByteBufferRef bufRef = fcRef()->FlattenToByteBuffer();
+         MRETURN_ON_ERROR(bufRef);
+         return writeValueHere.SetFromRefCountableRef(bufRef);
+      }
+      else return ret;
    }
 
    /** Retrieves and returns an unflattened object of the specified type from the first data-item

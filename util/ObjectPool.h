@@ -42,13 +42,14 @@ public:
    virtual ~AbstractObjectGenerator() {/* empty */}
 
    /** Should be implemented to pass through to ObtainObject().
-     * Useful for handling different types of ObjectPool interchangably.
-     * Note that the caller is responsible for deleting or recycling
-     * the returned object!
-     * @note this method never returns NULL.  If an Object cannot be
-     *       allocated, then this method will throw bad_alloc.
+     * Useful for handling different types of ObjectPool interchangably.  Note that the caller is responsible for
+     * deleting or recycling the returned object!
+     * @param optCopyFrom if non-NULL, this can point to an object of our pool's Object type, and the returned
+     *                    object will be set equal to this object via its assignment-operator.  If NULL (the default),
+     *                    then the returned object will be default-constructed.
+     * @note this method never returns NULL.  If an Object cannot be allocated, then this method will throw bad_alloc.
      */
-   MUSCLE_NODISCARD MUSCLE_NEVER_RETURNS_NULL virtual void * ObtainObjectGeneric() = 0;
+   MUSCLE_NODISCARD MUSCLE_NEVER_RETURNS_NULL virtual void * ObtainObjectGeneric(const void * optCopyFrom = NULL) = 0;
 };
 
 /** An interface that must be implemented by all ObjectPool classes.
@@ -184,26 +185,28 @@ public:
     *  You are responsible for calling ReleaseObject() on this object
     *  when you are done with it.
     *  This method is thread-safe.
+    *  @param optCopyFrom if non-NULL, our returned object will be set to be a copy of
+    *                     the object this points to, via its assignment-operator.  If NULL
+    *                     (the default value), then the returned object will be default-constructed.
     *  @return a new Object, that the caller is responsible for freeing
     *          by passing to ReleaseObject() when done with it.
     *  @note this method never returns NULL.  If an Object cannot be
     *        allocated, then this method will throw bad_alloc.
     */
-   MUSCLE_NODISCARD MUSCLE_NEVER_RETURNS_NULL Object * ObtainObject()
+   MUSCLE_NODISCARD MUSCLE_NEVER_RETURNS_NULL Object * ObtainObject(const Object * optCopyFrom = NULL)
    {
 #ifdef DISABLE_OBJECT_POOLING
       Object * ret = new Object;
-      ret->SetManager(this);
-      return ret;
 #else
       Object * ret = NULL;
       {
          DECLARE_MUTEXGUARD(_mutex);
          ret = ObtainObjectAux();
       }
-      ret->SetManager(this);
-      return ret;
 #endif
+      ret->SetManager(this);
+      if (optCopyFrom) *ret = *optCopyFrom;
+      return ret;
    }
 
    /** Adds the given object to our "standby" object list to be recycled, or
@@ -232,10 +235,12 @@ public:
    }
 
    /** AbstractObjectGenerator API:  Useful for polymorphism
-    *  @note this method never returns NULL.  If an Object cannot be
-    *        allocated, then this method will throw bad_alloc.
-    */
-   MUSCLE_NODISCARD MUSCLE_NEVER_RETURNS_NULL virtual void * ObtainObjectGeneric() {return ObtainObject();}
+     * @param optCopyFrom if non-NULL, this can point to an object of our pool's Object type, and the returned
+     *                    object will be set equal to this object via its assignment-operator.  If NULL (the default),
+     *                    then the returned object will be default-constructed.
+     *  @note this method never returns NULL.  If an Object cannot be allocated, then this method will throw bad_alloc.
+     */
+   MUSCLE_NODISCARD MUSCLE_NEVER_RETURNS_NULL virtual void * ObtainObjectGeneric(const void * optCopyFrom = NULL) {return ObtainObject((Object *)optCopyFrom);}
 
    /** AbstractObjectRecycler API:  Useful for polymorphism
      * @param obj the object to recycle

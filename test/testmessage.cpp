@@ -8,8 +8,9 @@
 
 using namespace muscle;
 
-#define TEST(x) if ((x).IsError()) {printf("Operation failed, line %i\n", __LINE__); ExitWithoutCleanup(10);}
-#define NEGATIVETEST(x) if ((x).IsOK()) {printf("Operation succeeded when it should not have, line %i\n", __LINE__); ExitWithoutCleanup(10);}
+#define TEST(x) if ((x).IsError())      {printf("Operation failed, line %i\n", __LINE__); fflush(stdout); ExitWithoutCleanup(10);}
+#define TESTBOOL(b) if ((b)==false)     {printf("Operation failed, line %i\n", __LINE__); fflush(stdout); ExitWithoutCleanup(10);}
+#define NEGATIVETEST(x) if ((x).IsOK()) {printf("Operation succeeded when it should not have, line %i\n", __LINE__); fflush(stdout); ExitWithoutCleanup(10);}
 
 void printSep(const char * title);
 void printSep(const char * title)
@@ -31,7 +32,8 @@ public:
    }
    TestFlatCountable(const String & s, int32 val) : _string(s), _val(val) {/* empty */}
 
-   bool operator != (const TestFlatCountable & rhs) const {return ((_val != rhs._val)||(_string != rhs._string));}
+   bool operator == (const TestFlatCountable & rhs) const {return ((_val == rhs._val)&&(_string == rhs._string));}
+   bool operator != (const TestFlatCountable & rhs) const {return !(*this==rhs);}
 
    virtual bool IsFixedSize() const {return false;}
    virtual uint32 TypeCode() const {return 123456;}
@@ -286,7 +288,7 @@ int main(int, char **)
    TEST(msg.ReplaceRect(false, "rect2345", Rect(2,3,4,5)));
 
    Message eqMsg = msg;
-   printf("EQMSG=msg == %i\n", eqMsg==msg);
+   TESTBOOL(eqMsg==msg);
 
    printf("Replaced message:\n");
    msg.Print(stdout);
@@ -367,6 +369,8 @@ int main(int, char **)
    msg.Print(stdout);
    Message tryMe = msg;
    printf("Msg is " UINT32_FORMAT_SPEC " bytes.\n",msg.FlattenedSize());
+   TESTBOOL(tryMe==msg);
+
    (void) msg.AddTag("anothertag", RefCountableRef(GetMessageFromPool()()));
    printf("After adding tag, msg is (hopefully still) " UINT32_FORMAT_SPEC " bytes.\n",msg.FlattenedSize());
    tryMe.Print(stdout);
@@ -429,6 +433,27 @@ int main(int, char **)
          if (tfc2 != *tfcRef()) printf("Error, found TFC [%s] doesn't match original [%s]\n", tfc2.ToString()(), tfcRef()->ToString()());
       }
       else printf("Error, FindFlat() by value failed!\n");
+
+      ByteBuffer buf;
+      if (msg.FindFlat("tfc", buf).IsOK())
+      {
+         printf("Yeah baby! FindFlat(ByteBuffer) worked: "); buf.Print(stdout);
+      }
+      else printf("Error, couldn't FindFlat() TFC back into a ByteBuffer\n");
+
+      ByteBufferRef bufRef;
+      if (msg.FindFlat("tfc", bufRef).IsOK())
+      {
+         printf("Yeah boy! FindFlat(ByteBufferRef) worked: "); bufRef()->Print(stdout);
+      }
+      else printf("Error, couldn't FindFlat() TFC back into a ByteBufferRef\n");
+
+      ConstByteBufferRef constBufRef;
+      if (msg.FindFlat("tfc", constBufRef).IsOK())
+      {
+         printf("Yeah girl! FindFlat(ConstByteBufferRef) worked: "); constBufRef()->Print(stdout);
+      }
+      else printf("Error, couldn't FindFlat() TFC back into a ConstByteBufferRef\n");
    }
    else printf("Error, AddFlat() by reference failed!\n");
 
@@ -452,6 +477,20 @@ int main(int, char **)
       }
       else printf("ERROR, Message flatten failed!\n");
    }
+
+   const Message anotherCopy = msg;
+   TESTBOOL(anotherCopy == msg);
+
+   FlatCountableRef tfcRef1 = msg.GetFlat("tfc");
+   FlatCountableRef tfcRef2 = anotherCopy.GetFlat("tfc");
+   TEST(tfcRef1.GetStatus());
+   TEST(tfcRef2.GetStatus());
+   TESTBOOL(tfcRef1() != tfcRef2());  // the two Messages shouldn't be sharing the same object
+
+   TestFlatCountable tfc1, tfc2;
+   TEST(msg.FindFlat("tfc", tfc1));
+   TEST(anotherCopy.FindFlat("tfc", tfc2));
+   TESTBOOL(tfc1 == tfc2);  // but the contents must match
 
    printf("\n\nFinal contents of (msg) are:\n");
    msg.Print(MUSCLE_LOG_INFO);

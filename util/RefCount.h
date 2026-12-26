@@ -424,15 +424,15 @@ public:
      * make a copy that wasn't strictly necessary, but it will never fail to
      * make a copy when making a copy is necessary.
      * @returns B_NO_ERROR on success (ie the object was successfully copied,
-     *                     or a copy turned out to be unnecessary), or B_OUT_OF_MEMORY
-     *                     on failure (ie out of memory)
+     *                     or a copy turned out to be unnecessary), or B_UNIMPLEMENTED
+     *                     on failure (because we couldn't figure out a way to copy the object)
      */
    status_t EnsureRefIsPrivate()
    {
       if (IsRefPrivate() == false)
       {
          Ref<Item> copyRef = this->Clone();
-         if (copyRef() == NULL) return B_OUT_OF_MEMORY;
+         MRETURN_ON_ERROR(copyRef.GetStatus());
          *this = copyRef;
       }
       return B_NO_ERROR;
@@ -440,7 +440,7 @@ public:
 
    /** Makes a copy of our held Item and returns it via a non-const Ref object,
      * @returns a Ref with the same error-status as this Ref, if we aren't holding an object.
-     * @returns a NULL/B_OUT_OF_MEMORY Ref on out-of-memory
+     * @returns a NULL/B_UNIMPLEMENTED on failure (uncopiable type?)
      */
    Ref<Item> Clone() const
    {
@@ -448,16 +448,9 @@ public:
       if (item == NULL) return Ref<Item>(GetStatus());
 
       AbstractObjectManager * m = item->GetManager();
-      Item * newItem;
-      if (m)
-      {
-         newItem = static_cast<Item *>(m->ObtainObjectGeneric());
-         *newItem = *item;
-      }
-      else newItem = CloneObject(*item);
-
+      Item * newItem = m ? static_cast<Item *>(m->ObtainObjectGeneric(item)) : CloneObject(*item);
       if (newItem) return Ref<Item>(newItem);
-              else MRETURN_OUT_OF_MEMORY;
+              else return B_UNIMPLEMENTED;
    }
 
    /** This method allows Refs and ConstRefs to be keys in Hashtables.

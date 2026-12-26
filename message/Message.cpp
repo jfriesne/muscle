@@ -134,6 +134,7 @@ public:
 
    virtual bool IsFlattenable() const {return true;}
 
+   DataType & ItemAt(uint32 i) {return _data[i];}
    const DataType & ItemAt(uint32 i) const {return _data[i];}
 
    FixedSizeDataArray<DataType> & operator=(const FixedSizeDataArray<DataType> & rhs)
@@ -200,7 +201,13 @@ public:
       p.printf("%p\n", tag());
    }
 
-   virtual status_t MakeIndependent() {return B_NO_ERROR;}  // we won't try to handle separation of user-tag types
+   // Deliberately not overriding MakeIndependent() to call EnsureRefIsPrivate()
+   // because tag-objects are not generally meant to be duplicated in any case.
+   virtual status_t MakeIndependent()
+   {
+      // This method is only defined here to cause an error if/when someone else tries to define it elsewhere
+      return FixedSizeDataArray<RefCountableRef>::MakeIndependent();
+   }
 
 protected:
    virtual void Print(const OutputPrinter & p, uint32) const
@@ -253,8 +260,6 @@ public:
 
    virtual uint32 TemplatedTypeCode() const {return ItemTypeCode;}
 
-   virtual status_t MakeIndependent() {return B_NO_ERROR;}  // nothing to do, as Rects and Points are stored by-value anyway
-
 protected:
    virtual void Print(const OutputPrinter & p, uint32) const
    {
@@ -305,8 +310,6 @@ public:
 
    // Flattenable interface
    virtual uint32 TemplatedFlattenedSize(uint32 maxItemsToFlatten) const {return muscleMin(maxItemsToFlatten, this->_data.GetNumItems()) * sizeof(DataType);}
-
-   virtual status_t MakeIndependent() {return B_NO_ERROR;}  // nothing to do, as we don't share any objects anyway
 
 protected:
    virtual const char * GetFormatString() const = 0;
@@ -567,8 +570,6 @@ public:
       return TypeCode() + GetNumItems();  // Best we can do, since pointer equivalence is not well defined
    }
 
-   virtual status_t MakeIndependent() {return B_NO_ERROR;}  // nothing to do, as we don't share any objects anyway
-
 protected:
    virtual void Print(const OutputPrinter & p, uint32) const
    {
@@ -581,6 +582,40 @@ protected:
    }
 };
 DECLAREFIELDTYPE(PointerDataArray);
+
+static bool CompareFlatCountables(const FlatCountable * optMyFC, const FlatCountable * optHisFC)
+{
+   if ((optMyFC != optHisFC)&&((optMyFC)||(optHisFC)))  // semi-paranoia
+   {
+      if ((optMyFC != NULL) != (optHisFC != NULL)) return false;
+
+      const ByteBuffer * myBuf  = dynamic_cast<const ByteBuffer *>(optMyFC);
+      const ByteBuffer * hisBuf = dynamic_cast<const ByteBuffer *>(optHisFC);
+      if ((myBuf)&&(hisBuf))
+      {
+         if (*myBuf != *hisBuf) return false;
+      }
+      else
+      {
+         if (optMyFC->FlattenedSize() != optHisFC->FlattenedSize()) return false;
+
+         ByteBuffer tempMyBuf, tempHisBuf;
+         if ( (myBuf == NULL)&&( optMyFC->FlattenToByteBuffer( tempMyBuf).IsError())) return false;
+         if ((hisBuf == NULL)&&(optHisFC->FlattenToByteBuffer(tempHisBuf).IsError())) return false;
+         if ((myBuf ? *myBuf : tempMyBuf) != (hisBuf ? *hisBuf : tempHisBuf)) return false;
+      }
+   }
+
+   return true;
+}
+
+// If they are flat-countable, we'll compare their contents, otherwise we can only compare the pointers
+static bool CompareRefCountables(const RefCountable * optMyRC, const RefCountable * optHisRC)
+{
+   const FlatCountable * optMyFC  = dynamic_cast<const FlatCountable *>(optMyRC);
+   const FlatCountable * optHisFC = dynamic_cast<const FlatCountable *>(optHisRC);
+   return ((optMyFC)||(optHisFC)) ? CompareFlatCountables(optMyFC, optHisFC) : (optMyRC == optHisRC);
+}
 
 template<typename RefType> bool IsVoidPointerToNonNullRef(const void * item) {return ((item)&&(static_cast<const RefType *>(item)->GetItemPointer() != NULL));}
 
@@ -650,13 +685,25 @@ public:
    }
 
    virtual RefCountableRef GetItemAtAsRefCountableRef(uint32 idx) const {return this->ItemAt(idx).GetRefCountableRef();}
-};
 
-static bool AreByteBufferPointersEqual(const ByteBuffer * myBuf, const ByteBuffer * hisBuf)
-{
-   if ((myBuf != NULL) != (hisBuf != NULL)) return false;
-   return myBuf ? (*myBuf == *hisBuf) : true;
-}
+   virtual status_t MakeIndependent()
+   {
+      const uint32 numItems = this->GetNumItems();
+      for (uint32 i=0; i<numItems; i++)
+      {
+         RefType & fcRef = this->ItemAt(i);
+         const status_t ret = fcRef.EnsureRefIsPrivate();
+         if ((ret.IsError())&&(fcRef()))
+         {
+            ByteBufferRef bufRef = fcRef()->FlattenToByteBuffer();
+            MRETURN_ON_ERROR(bufRef);
+            MRETURN_ON_ERROR(fcRef.SetFromRefCountableRef(bufRef));
+         }
+         else MRETURN_ON_ERROR(ret);
+      }
+      return B_NO_ERROR;
+   }
+};
 
 class ByteBufferDataArray : public FlatCountableRefDataArray<FlatCountableRef, B_RAW_TYPE>
 {
@@ -739,23 +786,20 @@ public:
       const uint32 numItems = GetNumItems();
       for (uint32 i=0; i<numItems; i++)
       {
-         const ByteBuffer * buf = dynamic_cast<ByteBuffer *>(_data[i]());  // TODO: possibly make this a static cast?
-         if (buf) ret += (i+1)*buf->CalculateChecksum();
+         const FlatCountable * fc = dynamic_cast<const FlatCountable *>(_data[i]());
+         if (fc)
+         {
+            const ByteBuffer * buf = dynamic_cast<const ByteBuffer *>(fc);
+            if (buf) ret += (i+1)*buf->CalculateChecksum();
+            else
+            {
+               ByteBuffer temp;
+               if (fc->FlattenToByteBuffer(temp).IsOK()) ret += (i+1)*temp.CalculateChecksum();
+            }
+         }
       }
 
       return ret;
-   }
-
-   virtual status_t MakeIndependent()
-   {
-      const uint32 numItems = GetNumItems();
-      for (uint32 i=0; i<numItems; i++)
-      {
-         const ByteBufferRef cloneBuf = _data[i]() ? _data[i]()->FlattenToByteBuffer() : GetByteBufferFromPool();
-         MRETURN_ON_ERROR(cloneBuf);
-         _data[i] = cloneBuf;
-      }
-      return B_NO_ERROR;
    }
 
 protected:
@@ -764,13 +808,7 @@ protected:
    {
       const ByteBufferDataArray * brhs = dynamic_cast<const ByteBufferDataArray *>(rhs);
       if (brhs == NULL) return false;
-
-      for (int32 i=GetLastValidIndex(); i>=0; i--)
-      {
-         const ByteBuffer * myBuf  = static_cast<const ByteBuffer *>(this->ItemAt(i)());
-         const ByteBuffer * hisBuf = static_cast<const ByteBuffer *>(brhs->ItemAt(i)());
-         if (AreByteBufferPointersEqual(myBuf, hisBuf) == false) return false;
-      }
+      for (int32 i=GetLastValidIndex(); i>=0; i--) if (CompareFlatCountables(this->ItemAt(i)(), brhs->ItemAt(i)()) == false) return false;
       return true;
    }
 
@@ -853,19 +891,6 @@ public:
       return ret;
    }
 
-   virtual status_t MakeIndependent()
-   {
-      const uint32 numItems = GetNumItems();
-      for (uint32 i=0; i<numItems; i++)
-      {
-         const Message * origMsg = this->ItemAt(i)();
-         MessageRef newMsg = origMsg ? GetMessageFromPool(*origMsg) : GetMessageFromPool();
-         MRETURN_ON_ERROR(newMsg);
-         _data[i] = newMsg;
-      }
-      return B_NO_ERROR;
-   }
-
 protected:
    /** Overridden to compare objects instead of merely the pointers to them */
    virtual bool AreContentsEqual(const AbstractDataArray * rhs) const
@@ -921,8 +946,6 @@ public:
       MRETURN_ON_ERROR(this->_data.EnsureSize(numElements, true));
       return unflat.ReadFlatsWithLengthPrefixes(this->_data.HeadPointer(), numElements);
    }
-
-   virtual status_t MakeIndependent() {return B_NO_ERROR;}  // nothing to do, as we don't share any objects anyway
 };
 
 class StringDataArray : public VariableSizeFlatObjectArray<String>
@@ -973,7 +996,8 @@ Message & Message :: operator=(const Message & rhs)
       Clear((rhs._entries.IsEmpty())&&(_entries.GetNumAllocatedItemSlots()>MUSCLE_HASHTABLE_DEFAULT_CAPACITY));  // FogBugz #10274
       what     = rhs.what;
       _entries = rhs._entries;
-      for (HashtableIterator<String, MessageField> iter(_entries); iter.HasData(); iter++) MPRINT_ON_ERROR("EnsurePrivate()", iter.GetValue().EnsurePrivate());  // a copied Message shouldn't share data
+      for (HashtableIterator<String, MessageField> iter(_entries); iter.HasData(); iter++)
+         MPRINT_ON_ERROR("EnsurePrivate()", iter.GetValue().EnsurePrivate());  // a copied Message shouldn't share data
    }
    return *this;
 }
@@ -2556,12 +2580,21 @@ uint32 MessageField :: SingleCalculateChecksum(bool countNonFlattenableFields) c
       case B_POINT_TYPE:   ret += GetInlineItemAsPoint().CalculateChecksum();    break;
       case B_RECT_TYPE:    ret += GetInlineItemAsRect().CalculateChecksum();     break;
       case B_STRING_TYPE:  ret += GetInlineItemAsString().CalculateChecksum();   break;
-      case B_TAG_TYPE:     /* do nothing */ break;
+      case B_TAG_TYPE:     /* do nothing */                                      break;
 
       default:
       {
-         const ByteBuffer * bb = dynamic_cast<const ByteBuffer *>(GetInlineItemAsRefCountableRef()());
-         if (bb) ret += bb->CalculateChecksum();
+         const FlatCountable * fc = dynamic_cast<const FlatCountable *>(GetInlineItemAsRefCountableRef()());
+         if (fc)
+         {
+            const ByteBuffer * bb = dynamic_cast<const ByteBuffer *>(fc);
+            if (bb) ret += bb->CalculateChecksum();
+            else
+            {
+               ByteBuffer temp;
+               if (fc->FlattenToByteBuffer(temp).IsOK()) ret += temp.CalculateChecksum();
+            }
+         }
       }
       break;
    }
@@ -2648,14 +2681,6 @@ void MessageField :: SinglePrint(const OutputPrinter & p, uint32 maxRecurseLevel
    }
 }
 
-// If they are byte-buffers, we'll compare the contents, otherwise we can only compare the pointers
-static bool CompareRefCountableRefs(const RefCountableRef & myRCR, const RefCountableRef & hisRCR)
-{
-   const ByteBuffer * myBB  = dynamic_cast<const ByteBuffer *>(myRCR());
-   const ByteBuffer * hisBB = dynamic_cast<const ByteBuffer *>(hisRCR());
-   return ((myBB)&&(hisBB)) ? ((*myBB) == (*hisBB)) : (myRCR == hisRCR);
-}
-
 bool MessageField :: IsEqualTo(const MessageField & rhs, bool compareContents) const
 {
    if (_typeCode != rhs._typeCode) return false;
@@ -2694,8 +2719,8 @@ bool MessageField :: IsEqualTo(const MessageField & rhs, bool compareContents) c
                   case B_POINT_TYPE:   return (GetInlineItemAsPoint()   == rhs.GetInlineItemAsPoint());
                   case B_RECT_TYPE:    return (GetInlineItemAsRect()    == rhs.GetInlineItemAsRect());
                   case B_STRING_TYPE:  return (GetInlineItemAsString()  == rhs.GetInlineItemAsString());
-                  case B_TAG_TYPE:     // fall through!
-                  default:             return CompareRefCountableRefs(GetInlineItemAsRefCountableRef(), rhs.GetInlineItemAsRefCountableRef());
+                  case B_TAG_TYPE:     return (GetInlineItemAsRefCountableRef()() == rhs.GetInlineItemAsRefCountableRef()());
+                  default:             return CompareRefCountables(GetInlineItemAsRefCountableRef()(), rhs.GetInlineItemAsRefCountableRef()());
                }
             break;
 
@@ -2727,8 +2752,8 @@ bool MessageField :: IsEqualTo(const MessageField & rhs, bool compareContents) c
                   case B_POINT_TYPE:   return (GetInlineItemAsPoint()   == *(static_cast<const Point  *>(hisData)));
                   case B_RECT_TYPE:    return (GetInlineItemAsRect()    == *(static_cast<const Rect   *>(hisData)));
                   case B_STRING_TYPE:  return (GetInlineItemAsString()  == *(static_cast<const String *>(hisData)));
-                  case B_TAG_TYPE:     // fall through!
-                  default:             return CompareRefCountableRefs(GetInlineItemAsRefCountableRef(), *(static_cast<const RefCountableRef *>(hisData)));
+                  case B_TAG_TYPE:     return (GetInlineItemAsRefCountableRef()() == (*(static_cast<const RefCountableRef *>(hisData)))());
+                  default:             return CompareRefCountables(GetInlineItemAsRefCountableRef()(), (*(static_cast<const RefCountableRef *>(hisData)))());
                }
             }
             break;
@@ -2834,18 +2859,18 @@ status_t MessageField :: EnsurePrivate()
       break;
 
       case FIELD_STATE_INLINE:
-         if ((_dataType == DATA_TYPE_REF)&&(_typeCode != B_TAG_TYPE))
+         if ((_dataType == DATA_TYPE_REF)&&(_typeCode != B_TAG_TYPE))  // deliberately not duplicating tag-types
          {
-            const RefCountableRef & rcRef = GetInlineItemAsRefCountableRef();
-            if ((rcRef())&&(rcRef.IsRefPrivate() == false))
+            RefCountableRef & rcRef = GetInlineItemAsRefCountableRef();
+            if (rcRef())
             {
-               const Message * msg = dynamic_cast<const Message *>(rcRef());
-               if (msg) MRETURN_ON_ERROR(SetInlineItemAsRefCountableRef(GetMessageFromPool(*msg).GetRefCountableRef()));
-               else
+               const status_t ret = rcRef.EnsureRefIsPrivate();
+               if (ret.IsError())
                {
-                  const FlatCountable * fc = dynamic_cast<const FlatCountable *>(rcRef());
-                  if (fc) MRETURN_ON_ERROR(SetInlineItemAsRefCountableRef(fc->FlattenToByteBuffer().GetRefCountableRef()));
+                  const FlatCountable * fc = dynamic_cast<FlatCountable *>(rcRef());
+                  return fc ? SetInlineItemAsRefCountableRef(fc->FlattenToByteBuffer().GetRefCountableRef()) : ret;
                }
+               return ret;
             }
          }
       break;

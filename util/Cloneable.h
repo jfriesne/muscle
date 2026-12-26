@@ -97,34 +97,45 @@ template<typename T> MUSCLE_NODISCARD T * CloneObject(const T & item)
 
 #else
 
-/**
-  * Returns a heap-allocated clone of the passed-in object.
-  * @param item an item to call Clone() on if possible, or to clone
-  *             using the new operator and the object's copy-constructor otherwise.
-  * @returns a heap-allocated copy of (item) on success, or NULL on failure.
-  * @note this version is used (via SFINAE) for any type that inherits from Cloneable.
-  */
-template <typename T>
-MUSCLE_NODISCARD
-typename std::enable_if<std::is_base_of<Cloneable, T>::value, T*>::type
-CloneObject(const T& item)
+namespace muscle_private {
+
+template<typename T> T * CopyConstruct(const T & item, std::true_type) {return new T(item);}
+template<typename T> T * CopyConstruct(const T & item, std::false_type)
 {
-   return dynamic_cast<T *>(item.Clone());  // using dynamic_cast rather than static_cast so virtual inheritance can be supported
+   printf("muscle::CloneObject:  Can't clone object of type [%s] via base type [%s], since it isn't copy-constructible!\n", typeid(item).name(), typeid(T).name());
+   return NULL;
 }
+
+// Non-polymorphic types:  the static type is the only type there is (and dynamic_cast wouldn't compile)
+template<typename T> T * CloneAux(const T & item, std::false_type) {return CopyConstruct(item, typename std::is_copy_constructible<T>::type());}
+
+// Polymorphic types:  look at the object's actual type
+template<typename T> T * CloneAux(const T & item, std::true_type)
+{
+   const Cloneable * c = dynamic_cast<const Cloneable *>(&item);
+   if (c)
+   {
+      Cloneable * clone = c->Clone();
+      T * ret = dynamic_cast<T *>(clone);
+      if (ret == NULL) delete clone;
+      return ret;
+   }
+
+   // We check for matching typeids so that we can fail cleanly if necessary rather than silently slice the object
+   return (typeid(item) == typeid(T)) ? CopyConstruct(item, typename std::is_copy_constructible<T>::type()) : NULL;
+}
+
+}  // end namespace muscle_private
 
 /**
   * Returns a heap-allocated clone of the passed-in object.
   * @param item an item to call Clone() on if possible, or to clone
   *             using the new operator and the object's copy-constructor otherwise.
   * @returns a heap-allocated copy of (item) on success, or NULL on failure.
-  * @note this version is used (via SFINAE) for any type that does NOT inherit from Cloneable.
   */
-template <typename T>
-MUSCLE_NODISCARD
-typename std::enable_if<!std::is_base_of<Cloneable, T>::value, T*>::type
-CloneObject(const T& item)
+template<typename T> MUSCLE_NODISCARD T * CloneObject(const T & item)
 {
-   return new T(item);
+   return muscle_private::CloneAux(item, typename std::is_polymorphic<T>::type());
 }
 
 #endif
