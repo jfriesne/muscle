@@ -133,43 +133,52 @@ public:
    /** Given a buffer of compressed data, returns a reference to a Buffer containing the corresponding raw data, or NULL on failure.
      * @param compressedData The compressed data to expand.  This should be data that was previously produced by the Deflate() method.
      * @param numBytes The number of bytes (compressedData) points to
+     * @param maxBufferSizeToAlloc if specified, then this method will error out and return B_RESOURCE_LIMIT instead of trying to allocate
+     *                             a buffer larger than this amount.  Defaults to MUSCLE_NO_LIMIT.
      * @returns Reference to a buffer of decompressed data on success, or a NULL reference on failure.
      */
-   ByteBufferRef Inflate(const uint8 * compressedData, uint32 numBytes);
+   ByteBufferRef Inflate(const uint8 * compressedData, uint32 numBytes, uint32 maxBufferSizeToAlloc = MUSCLE_NO_LIMIT);
 
    /** As above, except that the inflated data is written into an existing ByteBuffer object rather
      * than allocating a new ByteBuffer from the byte-buffer pool.
      * @param compressedData The compressed data to expand.  This should be data that was previously produced by the Deflate() method.
      * @param numBytes The number of bytes (compressedData) points to
      * @param targetBuf On success, this ByteBuffer object will contain the inflated data.
+     * @param maxBufferSizeToAlloc if specified, then this method will error out and return B_RESOURCE_LIMIT instead of trying to allocate
+     *                             a buffer larger than this amount.  Defaults to MUSCLE_NO_LIMIT.
      * @returns B_NO_ERROR on success, or an error code on failure.
      */
-   status_t Inflate(const uint8 * compressedData, uint32 numBytes, ByteBuffer & targetBuf);
+   status_t Inflate(const uint8 * compressedData, uint32 numBytes, ByteBuffer & targetBuf, uint32 maxBufferSizeToAlloc = MUSCLE_NO_LIMIT);
 
    /** Given a buffer of compressed data, returns a reference to a Buffer containing the corresponding raw data, or NULL on failure.
      * @param compressedData The compressed data to expand.  This should be data that was previously produced by the Deflate() method.
+     * @param maxBufferSizeToAlloc if specified, then this method will error out and return B_RESOURCE_LIMIT instead of trying to allocate
+     *                             a buffer larger than this amount.  Defaults to MUSCLE_NO_LIMIT.
      * @returns Reference to a buffer of decompressed data on success, or a NULL reference on failure.
      */
-   ByteBufferRef Inflate(const ByteBuffer & compressedData) {return Inflate(compressedData.GetBuffer(), compressedData.GetNumBytes());}
+   ByteBufferRef Inflate(const ByteBuffer & compressedData, uint32 maxBufferSizeToAlloc = MUSCLE_NO_LIMIT) {return Inflate(compressedData.GetBuffer(), compressedData.GetNumBytes(), maxBufferSizeToAlloc);}
 
    /** As above, except that the inflated data is written into an existing ByteBuffer object rather
      * than allocating a new ByteBuffer from the byte-buffer pool.
      * @param compressedData The compressed data to expand.  This should be data that was previously produced by the Deflate() method.
      * @param targetBuf On success, this ByteBuffer object will contain the inflated data.
+     * @param maxBufferSizeToAlloc if specified, then this method will error out and return B_RESOURCE_LIMIT instead of trying to allocate
+     *                             a buffer larger than this amount.  Defaults to MUSCLE_NO_LIMIT.
      * @returns B_NO_ERROR on success, or an error code on failure.
      */
-   status_t Inflate(const ByteBuffer & compressedData, ByteBuffer & targetBuf) {return Inflate(compressedData.GetBuffer(), compressedData.GetNumBytes(), targetBuf);}
+   status_t Inflate(const ByteBuffer & compressedData, ByteBuffer & targetBuf, uint32 maxBufferSizeToAlloc = MUSCLE_NO_LIMIT) {return Inflate(compressedData.GetBuffer(), compressedData.GetNumBytes(), targetBuf, maxBufferSizeToAlloc);}
 
    /** Given a ByteBuffer that was previously produced by Deflate(), returns the number of bytes
-     * of raw data that the buffer represents, or -1 if the buffer isn't recognized as valid.
+     * of raw data that the buffer represents, or an error code if the buffer isn't recognized as valid.
      * @param compressedData Pointer to data that was previously created by ZLibCodec::Deflate().
      * @param numBytes The number of bytes (compressedData) points to
      * @param optRetIsIndependent If non-NULL, the bool that this argument points to will have
      *                            the independent/non-independent state of this buffer written into it.
      *                            See Deflate()'s documentation for details.
-     * @returns the number of bytes of raw data that would be produced by Inflating (compressedData).
+     * @returns the number of bytes of raw data that would be produced by Inflate()-ing (compressedData),
+     *          of an error (e.g. B_BAD_DATA if the buffer's header doesn't appear to be valid)
      */
-   MUSCLE_NODISCARD int32 GetInflatedSize(const uint8 * compressedData, uint32 numBytes, bool * optRetIsIndependent = NULL) const;
+   MUSCLE_NODISCARD io_status_t GetInflatedSize(const uint8 * compressedData, uint32 numBytes, bool * optRetIsIndependent = NULL) const;
 
    /** Given a ByteBuffer that was previously produced by Deflate(), returns the number of bytes
      * of raw data that the buffer represents, or -1 if the buffer isn't recognized as valid.
@@ -177,9 +186,10 @@ public:
      * @param optRetIsIndependent If non-NULL, the bool that this argument points to will have
      *                            the independent/non-independent state of this buffer written into it.
      *                            See Deflate()'s documentation for details.
-     * @returns the number of bytes of raw data that would be produced by Inflating (compressedData).
+     * @returns the number of bytes of raw data that would be produced by Inflate()-ing (compressedData),
+     *          of an error (e.g. B_BAD_DATA if the buffer's header doesn't appear to be valid)
      */
-   MUSCLE_NODISCARD int32 GetInflatedSize(const ByteBuffer & compressedData, bool * optRetIsIndependent = NULL) const {return GetInflatedSize(compressedData.GetBuffer(), compressedData.GetNumBytes(), optRetIsIndependent);}
+   MUSCLE_NODISCARD io_status_t GetInflatedSize(const ByteBuffer & compressedData, bool * optRetIsIndependent = NULL) const {return GetInflatedSize(compressedData.GetBuffer(), compressedData.GetNumBytes(), optRetIsIndependent);}
 
    /** Convenience method for deflating large amounts of data without having to hold all of it in RAM at once.
      * @note All DataIO objects should be set to blocking mode, as this is a synchronous operation.

@@ -539,6 +539,12 @@ void ReflectServer :: HandleEvents()
                io_status_t readBytes;
                if (_multiplexer.IsSocketReadyForRead(readSock))
                {
+                  {
+                     AbstractMessageIOGateway * g = session->GetGateway()();
+                     DataIO * dio = g ? g->GetDataIO()() : NULL;
+                     if (dio) dio->OnReadReady();
+                  }
+
                   readBytes = session->DoInput(*session, muscleMin(_maxInputChunkSize, session->_maxInputChunk));  // session->MessageReceivedFromGateway() gets called here
                   if (readBytes.IsOK())
                   {
@@ -578,11 +584,10 @@ void ReflectServer :: HandleEvents()
                   else
                   {
                      // if the session's DataIO object is still has bytes buffered for output, try to send them now
-                     AbstractMessageIOGateway * g = session->GetGateway()();
-                     if (g)
                      {
-                        DataIO * io = g->GetDataIO()();
-                        if (io) io->OnWriteReady();
+                        AbstractMessageIOGateway * g = session->GetGateway()();
+                        DataIO * dio = g ? g->GetDataIO()() : NULL;
+                        if (dio) dio->OnWriteReady();
                      }
 
                      wroteBytes = session->DoOutput(muscleMin(_maxOutputChunkSize, session->_maxOutputChunk));

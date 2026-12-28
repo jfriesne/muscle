@@ -3080,7 +3080,7 @@ void MessageField :: TemplatedFlatten(const MessageField * optPayloadField, uint
    }
    else
    {
-      if (optPayloadField)
+      if ((optPayloadField)&&(numItemsInTemplateField > 0))
       {
          if (numItemsInPayloadField >= numItemsInTemplateField)
          {
@@ -3099,12 +3099,13 @@ void MessageField :: TemplatedFlatten(const MessageField * optPayloadField, uint
             MessageField synthField = *this;
             if (synthField.EnsurePrivate().IsOK(ret))
             {
+               const uint32 itemSize = synthField.ElementsAreFixedSize() ? optPayloadField->GetItemSize(0) : ((uint32) ((_typeCode == B_STRING_TYPE) ? sizeof(String) : sizeof(RefCountableRef)));
                for (uint32 i=0; i<numItemsInPayloadField; i++)
                {
                   const void * ptr = NULL;
                   if (optPayloadField->FindDataItem(i, &ptr).IsOK(ret))
                   {
-                     if (synthField.ReplaceDataItem(i, ptr, optPayloadField->GetItemSize(i)).IsError(ret))
+                     if (synthField.ReplaceDataItem(i, ptr, itemSize).IsError(ret))
                      {
                         LogTime(MUSCLE_LOG_ERROR, "TemplatedFlatten:  ReplaceDataItem(" UINT32_FORMAT_SPEC ") failed! [%s]\n", i, ret());
                         break;

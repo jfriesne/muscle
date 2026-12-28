@@ -169,11 +169,7 @@ public:
    // Flattenable Pseudo-Interface
    MUSCLE_NODISCARD uint32 TypeCode() const {return _typeCode;}
    MUSCLE_NODISCARD uint32 FlattenedSize() const {return TemplatedFlattenedSize(MUSCLE_NO_LIMIT);}
-   MUSCLE_NODISCARD uint32 TemplatedFlattenedSize(uint32 maxItemsToFlatten) const
-   {
-      MASSERT(maxItemsToFlatten>0, "TemplatedFlattenedSize:  maxItemsToFlatten was zero");                // specifying maxItemsToFlatten==0 would be silly
-      return HasArray() ? GetArray()->TemplatedFlattenedSize(maxItemsToFlatten) : SingleFlattenedSize();  // ... and I'd prefer not to have to implemenent SingleFlattenedSize(uin32 maxItemsToFlatten) just to support it
-   }
+   MUSCLE_NODISCARD uint32 TemplatedFlattenedSize(uint32 maxItemsToFlatten) const {return (HasArray() ? GetArray()->TemplatedFlattenedSize(maxItemsToFlatten) : ((maxItemsToFlatten>0) ? SingleFlattenedSize() : 0));}
    void Flatten(DataFlattener flat) const {TemplatedFlatten(flat, MUSCLE_NO_LIMIT);}
    status_t Unflatten(DataUnflattener & unflat);
 
@@ -214,7 +210,11 @@ public:
    status_t TemplatedUnflatten(Message & unflattenTo, const String & fieldName, DataUnflattener & unflat) const;
 
 protected:
-   void TemplatedFlatten(DataFlattener flat, uint32 maxItemsToFlatten) const {if (HasArray()) GetArray()->TemplatedFlatten(flat, maxItemsToFlatten); else SingleFlatten(flat);}
+   void TemplatedFlatten(DataFlattener flat, uint32 maxItemsToFlatten) const
+   {
+           if (HasArray())            GetArray()->TemplatedFlatten(flat, maxItemsToFlatten);
+      else if (maxItemsToFlatten > 0) SingleFlatten(flat);
+   }
 
 private:
    MUSCLE_NODISCARD const AbstractDataArray * GetArray() const {return static_cast<AbstractDataArray *>(GetInlineItemAsRefCountableRef()());}

@@ -203,6 +203,13 @@ private:
          uint32 idx;
          return ((_pollFDToArrayIndex.Get(fd, idx).IsOK())&&((_pollFDArray[idx].revents & GetPollBitsForFDSet(whichSet, false)) != 0));
 # else
+#  ifndef WIN32  // Window supports file descriptors that are greater than FD_SETSIZE!  Other OS's do not
+         if (fd >= FD_SETSIZE)
+         {
+            LogTime(MUSCLE_LOG_ERROR, "SocketMultiplexer::IsSocketReady(" UINT32_FORMAT_SPEC "):  file descriptor %i is too large for select() to support!  Maybe compile with -DMUSCLE_USE_POLL instead?\n", whichSet, fd);
+            return false;
+         }
+#  endif
          return (FD_ISSET(fd, const_cast<fd_set *>(&_fdSets[whichSet])) != 0);
 # endif
 #endif

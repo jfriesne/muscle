@@ -270,7 +270,7 @@ DoInputImplementation(AbstractGatewayMessageReceiver & receiver, uint32 maxBytes
                const status_t bsRet = GetBodySize(bb->GetBuffer(), bodySize);
                if (bsRet.IsOK())
                {
-                  if (bodySize <= _maxIncomingMessageSize)
+                  if ((bodySize <= _maxIncomingMessageSize)&&(WillUnsignedAddOverflow(hs, bodySize) == false))
                   {
                      const uint32 availableBodyBytes = (bb->GetNumBytes() > hs) ? (bb->GetNumBytes()-hs) : 0;
                      if (bodySize <= availableBodyBytes) bb->TruncateToLength(hs+bodySize);  // trim off any extra space we don't need
@@ -467,7 +467,7 @@ MessageRef MessageIOGateway :: UnflattenHeaderAndMessage(const ConstByteBufferRe
    ZLibCodec * enc = GetCodec(encoding, _recvCodec);
    if (enc)
    {
-      expRef = enc->Inflate(bb->GetBuffer()+offset, bufSize-offset);
+      expRef = enc->Inflate(bb->GetBuffer()+offset, bufSize-offset, _maxIncomingMessageSize);
       if (expRef())
       {
          bb = expRef();
@@ -475,7 +475,7 @@ MessageRef MessageIOGateway :: UnflattenHeaderAndMessage(const ConstByteBufferRe
       }
       else
       {
-         LogTime(MUSCLE_LOG_DEBUG, "MessageIOGateway %p:  Error inflating compressed byte buffer!\n", this);
+         LogTime(MUSCLE_LOG_DEBUG, "MessageIOGateway %p:  Error inflating compressed byte buffer! [%s]\n", this, expRef.GetStatus()());
          return expRef.GetStatus();
       }
    }

@@ -12,8 +12,8 @@ SSLSocketDataIO :: SSLSocketDataIO(const ConstSocketRef & sockfd, bool blocking,
    : TCPSocketDataIO(sockfd, blocking)
    , _isServer(accept)
    , _sslState(0)
-   , _forceReadReadyFlag(0)
-   , _forceWriteReadyFlag(0)
+   , _forceReadReadyFlag(false)
+   , _forceWriteReadyFlag(false)
    , _ctx(NULL)
    , _ssl(NULL)
    , _shutdownCallAllowed(true)
@@ -291,6 +291,7 @@ io_status_t SSLSocketDataIO :: Read(void * buffer, uint32 size)
 
    if (_ssl == NULL) return B_BAD_OBJECT;
 
+   ERR_clear_error();  // so that any previously gathered errors won't be carried over to this SSL_read() call.
    const int32 bytes = SSL_read(_ssl, buffer, size);
    if (bytes > 0)  // yes, >0 is intentional here (per SSL_read() man page)
    {
@@ -336,6 +337,7 @@ io_status_t SSLSocketDataIO :: Write(const void * buffer, uint32 size)
 
    if (_ssl == NULL) return B_BAD_OBJECT;
 
+   ERR_clear_error();  // so that any previously gathered errors won't be carried over to this SSL_write() call.
    const int32 bytes = SSL_write(_ssl, buffer, size);
    if (bytes > 0)
    {
@@ -377,7 +379,10 @@ io_status_t SSLSocketDataIO :: Write(const void * buffer, uint32 size)
 
 const ConstSocketRef & SSLSocketDataIO :: GetReadSelectSocket() const
 {
-   return ((_forceReadReadyFlag)||((_ssl)&&(SSL_has_pending(_ssl)))) ? _alwaysReadWriteableSocket : TCPSocketDataIO::GetReadSelectSocket();
+   // NOTE:  SSL_pending() returns the number of buffered/processed application data bytes that are available for immediate SSL_read().
+   // SSL_has_pending(), OTOH, returns 1 iff there is buffered record data (not necessarily application-payload bytes!) in the SSL object and 0 otherwise.
+   // Since we only need to force another call to DoInput() when application-level bytes are available, SSL_pending() is the correct test to use here.
+   return ((_forceReadReadyFlag)||((_ssl)&&(SSL_pending(_ssl) > 0))) ? _alwaysReadWriteableSocket : TCPSocketDataIO::GetReadSelectSocket();
 }
 
 const ConstSocketRef & SSLSocketDataIO :: GetWriteSelectSocket() const

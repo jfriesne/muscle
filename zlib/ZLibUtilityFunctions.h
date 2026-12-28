@@ -79,21 +79,27 @@ static inline ByteBufferRef DeflateByteBuffer(const ConstByteBufferRef & buf, in
 /** Given some compressed data, returns a ByteBuffer containing the original/uncompressed data.
   * @param bytes Pointer to the data to uncompress
   * @param numBytes Number of bytes that (bytes) points to
+  * @param maxBufferSizeToAlloc if specified, then this function will error out and return B_RESOURCE_LIMIT instead of
+  *                             trying to allocate a buffer larger than this amount.  Defaults to MUSCLE_NO_LIMIT.
   * @returns a reference to an uncompressed ByteBuffer on success, or a NULL reference on failure.
   */
-ByteBufferRef InflateByteBuffer(const uint8 * bytes, uint32 numBytes);
+ByteBufferRef InflateByteBuffer(const uint8 * bytes, uint32 numBytes, uint32 maxBufferSizeToAlloc = MUSCLE_NO_LIMIT);
 
 /** Given a compressed ByteBuffer, returns the original/uncompressed version of the data.
   * @param buf a compressed ByteBuffer (eg as previously returned by DeflateByteBuffer()) that you want to get the decompressed version of.
+  * @param maxBufferSizeToAlloc if specified, then this function will error out and return B_RESOURCE_LIMIT instead of
+  *                             trying to allocate a buffer larger than this amount.  Defaults to MUSCLE_NO_LIMIT.
   * @returns a reference to an uncompressed ByteBuffer (not (buf)!) on success, or a NULL reference on failure.
   */
-static inline ByteBufferRef InflateByteBuffer(const ByteBuffer & buf) {return InflateByteBuffer(buf.GetBuffer(), buf.GetNumBytes());}
+static inline ByteBufferRef InflateByteBuffer(const ByteBuffer & buf, uint32 maxBufferSizeToAlloc = MUSCLE_NO_LIMIT) {return InflateByteBuffer(buf.GetBuffer(), buf.GetNumBytes(), maxBufferSizeToAlloc);}
 
 /** Given a reference to a compressed ByteBuffer, returns the original/uncompressed version of the data.
   * @param buf reference to a compressed ByteBuffer (eg as previously returned by DeflateByteBuffer()) that you want to get the decompressed version of.
+  * @param maxBufferSizeToAlloc if specified, then this function will error out and return B_RESOURCE_LIMIT instead of
+  *                             trying to allocate a buffer larger than this amount.  Defaults to MUSCLE_NO_LIMIT.
   * @returns a reference to an uncompressed ByteBuffer (not (buf())!) on success, or a NULL reference on failure.
   */
-static inline ByteBufferRef InflateByteBuffer(const ConstByteBufferRef & buf) {return buf() ? InflateByteBuffer(*buf()) : ByteBufferRef();}
+static inline ByteBufferRef InflateByteBuffer(const ConstByteBufferRef & buf, uint32 maxBufferSizeToAlloc = MUSCLE_NO_LIMIT) {return buf() ? InflateByteBuffer(*buf(), maxBufferSizeToAlloc) : ByteBufferRef();}
 
 /** Reads raw/uncompressed data bytes from (sourceRawIO), deflates it, and writes the resulting zlib-compressed data to (destDeflatedIO).
   * This is logically equivalent to reading the source data into a buffer and then calling DeflateByteBuffer() on it, and
@@ -178,19 +184,23 @@ static inline ConstMessageRef DeflateMessage(const ConstMessageRef & msgRef, int
  *  The returned Message is guaranteed to have the same 'what' code as the passed-in Message.
  *  Returns a NULL reference on failure (out of memory?)
  *  @param msgRef Message to examine and make an uncompressed equivalent of.
+ *  @param maxBufferSizeToAlloc if specified, then this function will error out and return B_RESOURCE_LIMIT instead of
+ *                              trying to allocate a buffer larger than this amount.  Defaults to MUSCLE_NO_LIMIT.
  *  @return A reference to an uncompressed Message on success, or a NULL reference on failure.
  *          (Note that in some cases the returned MessageRef may reference the same Message as
  *          the (msgRef) argument)
  */
-MessageRef InflateMessage(const MessageRef & msgRef);
+MessageRef InflateMessage(const MessageRef & msgRef, uint32 maxBufferSizeToAlloc = MUSCLE_NO_LIMIT);
 
 /** Same as the previous method, except this implementation takes and receives a ConstMessageRef instead.
-  * @param msgRef Message to examine and make an uncompressed equivalent of.
+ *  @param msgRef Message to examine and make an uncompressed equivalent of.
+ *  @param maxBufferSizeToAlloc if specified, then this function will error out and return B_RESOURCE_LIMIT instead of
+ *                              trying to allocate a buffer larger than this amount.  Defaults to MUSCLE_NO_LIMIT.
  *  @return A reference to an uncompressed Message on success, or a NULL reference on failure.
  *          (Note that in some cases the returned MessageRef may reference the same Message as
  *          the (msgRef) argument)
  */
-static inline ConstMessageRef InflateMessage(const ConstMessageRef & msgRef) {return InflateMessage(CastAwayConstFromRef(msgRef));}
+static inline ConstMessageRef InflateMessage(const ConstMessageRef & msgRef, uint32 maxBufferSizeToAlloc = MUSCLE_NO_LIMIT) {return InflateMessage(CastAwayConstFromRef(msgRef), maxBufferSizeToAlloc);}
 
 /** This is the field name that we store deflated data into when creating a compressed-Message to return from DeflateMessage(), etc. */
 #define MUSCLE_ZLIB_FIELD_NAME "_zlib"

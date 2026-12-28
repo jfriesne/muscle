@@ -12,6 +12,10 @@ key:  - new feature
    - ObjectPool::ObtainObject() and ObjectPool::ObtainObjectGeneric() now both
      take an optional argument that can point an Object that the returned object
      should be made equal to.
+   - InflateByteBuffer(), InflateMessage(), and ZLibCodec::Inflate() now all
+     take an optional (maxBufferSizeToAlloc) argument, and will error out with
+     B_RESOURCE_LIMIT instead of trying to allocate an inflated-data buffer
+     larger than that size.
    o Calling Message::FindFlat(someByteBufferRef) now successfully populates the
      ByteBufferRef with the held FlatCountable object's flattened bytes, instead
      of returning B_TYPE_MISMATCH.
@@ -21,6 +25,11 @@ key:  - new feature
      throw std::bad_alloc on failure, the same as the new operator would.
    o Rewrote CloneObject<T>() to be more flexible, per Claude's suggestion.
    o Tagged the ByteBuffer class with MUSCLE_FINAL_CLASS to preclude subclassing.
+   o Remove an assertion-check from MessageField::TemplatedFlattenedSize().
+   o Updated MicroMessage.c to include Claude's parser update that improves
+     detection and handling of malformed/malicious incoming Messages.
+   o ZLibCoded::GetInflatedSize() now returns an io_status_t instead of
+     an int32, for better error-reporting.
    * Win32 implementation of ChildProcessDataIO didn't deliver the child
      process's last stdout bytes before indicating EOF from Read().  Fixed.
    * Tweaked Connect() and ConnectAsync() to handle non-canonical
@@ -28,6 +37,12 @@ key:  - new feature
    * Deep-copied Message objects would still share references to ByteBuffer
      or Message child-objects in Message or raw-data fields that contained
      more than one value.  Fixed so that they are now properly separated.
+   * MessageIOGateway::DoInputImplementation() now checks for uint32-overflow
+     in the incoming Message-size header and errors out if it occurs.
+   * SSLSocketDataIO now calls ERR_clear_error() before calling SSL_read() or
+     SSL_write(), to avoid carry-over of error-states from previous operations.
+   * ZLibCodec::ReadAndInflateAndWrite() now returns B_ZLIB_ERROR if the input
+     ZLib stream ends early, instead of endlessly looping.
 
 9.94 - Released 10/22/2026
    - Moved the SSL-specific classes out of dataio and iogateway and into

@@ -96,18 +96,18 @@ ByteBufferRef DeflateByteBuffer(const uint8 * buf, uint32 numBytes, int compress
    return ret;
 }
 
-ByteBufferRef InflateByteBuffer(const uint8 * buf, uint32 numBytes)
+ByteBufferRef InflateByteBuffer(const uint8 * buf, uint32 numBytes, uint32 maxBufferSizeToAlloc)
 {
    ByteBufferRef ret;
 #ifdef MUSCLE_AVOID_THREAD_LOCAL_STORAGE
    DECLARE_NAMED_MUTEXGUARD(mg, _zlibLock);
    ZLibCodec * codec = GetZLibCodec(6);  // doesn't matter which compression-level/codec we use, any of them can inflate anything
-   if (codec) ret = codec->Inflate(buf, numBytes);
+   if (codec) ret = codec->Inflate(buf, numBytes, maxBufferSizeToAlloc);
    mg.UnlockEarly();  // because we want the line below to execute the outside of the critical section
    if (codec) EnsureCleanupCallbackInstalled();
 #else
    ZLibCodec * codec = GetZLibCodec(6);  // doesn't matter which compression-level/codec we use, any of them can inflate anything
-   if (codec) ret = codec->Inflate(buf, numBytes);
+   if (codec) ret = codec->Inflate(buf, numBytes, maxBufferSizeToAlloc);
 #endif
    return ret;
 }
@@ -134,30 +134,22 @@ MessageRef DeflateMessage(const MessageRef & msgRef, int compressionLevel, bool 
    return ret;
 }
 
-MessageRef InflateMessage(const MessageRef & msgRef)
+MessageRef InflateMessage(const MessageRef & msgRef, uint32 maxBufferSizeToAlloc)
 {
-   TCHECKPOINT;
-
    if (msgRef() == NULL) return msgRef;
 
    MessageRef ret;
    ConstByteBufferRef bufRef = msgRef()->GetFlat<ConstByteBufferRef>(MUSCLE_ZLIB_FIELD_NAME_STRING);
-   if (bufRef())
-   {
-      MessageRef infMsg = GetMessageFromPool();
-      if (infMsg())
-      {
-         bufRef = InflateByteBuffer(*bufRef());
-         if ((bufRef())&&(infMsg()->UnflattenFromByteBuffer(bufRef).IsOK()))
-         {
-            infMsg()->what = msgRef()->what;  // do this after UnflattenFromByteBuffer(), so that the outer 'what' is the one that gets used
-            ret = std_move_if_available(infMsg);
-         }
-      }
-   }
-   else ret = msgRef;
+   if (bufRef() == NULL) return msgRef;  // Message wasn't deflated, so return it verbatim
 
-   return ret;
+   bufRef = InflateByteBuffer(*bufRef(), maxBufferSizeToAlloc);
+   MRETURN_ON_ERROR(bufRef.GetStatus());
+
+   MessageRef infMsg = GetMessageFromPool();
+   MRETURN_ON_ERROR(infMsg.GetStatus());
+   MRETURN_ON_ERROR(infMsg()->UnflattenFromByteBuffer(bufRef));
+   infMsg()->what = msgRef()->what;  // deliberately doing this after UnflattenFromByteBuffer(), so that the outer Message's what-code is the one that gets used
+   return infMsg;
 }
 
 status_t ReadAndDeflateAndWrite(DataIO & sourceRawIO, DataIO & destDeflatedIO, bool independent, uint32 numBytesToRead, int compressionLevel)

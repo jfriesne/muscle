@@ -30,7 +30,7 @@ static void WriteZLibCodecHeader(uint8 * headerBuf, bool independent, uint32 tot
    flat.WriteInt32(totalBytesToRead);
 }
 
-static int32 GetInflatedSizeAux(const uint8 * compBytes, uint32 numComp, bool * optRetIsIndependent)
+static io_status_t GetInflatedSizeAux(const uint8 * compBytes, uint32 numComp, bool * optRetIsIndependent)
 {
    if ((compBytes)&&(numComp >= ZLIB_CODEC_HEADER_SIZE))
    {
@@ -39,10 +39,14 @@ static int32 GetInflatedSizeAux(const uint8 * compBytes, uint32 numComp, bool * 
       if ((magic == ZLIB_CODEC_HEADER_INDEPENDENT)||(magic == ZLIB_CODEC_HEADER_DEPENDENT))
       {
          if (optRetIsIndependent) *optRetIsIndependent = (magic == ZLIB_CODEC_HEADER_INDEPENDENT);
-         return unflat.ReadInt32();
+
+         const int32 ret = unflat.ReadInt32();  // read this first so that unflat's status will be set here, if appropriate
+         MRETURN_ON_ERROR(unflat.GetStatus());  // so we can test it here
+         return io_status_t(ret);
       }
+      else return B_BAD_DATA;
    }
-   return -1;
+   else return B_BAD_ARGUMENT;
 }
 
 class ZLibCodecImp
@@ -51,11 +55,8 @@ public:
    ZLibCodecImp(int compressionLevel)
       : _compressionLevel(muscleClamp(compressionLevel, 0, 9))
    {
-      InitStream(_inflater);
-      _inflateOkay = (inflateInit(&_inflater) == Z_OK);
-
-      InitStream(_deflater);
-      _deflateOkay = (deflateInit(&_deflater, _compressionLevel) == Z_OK);
+      InitStream(_inflater); _inflateOkay = (inflateInit(&_inflater) == Z_OK);
+      InitStream(_deflater); _deflateOkay = (deflateInit(&_deflater, _compressionLevel) == Z_OK);
    }
 
    ~ZLibCodecImp()
@@ -127,54 +128,50 @@ public:
       return B_NO_ERROR;
    }
 
-   ByteBufferRef Inflate(const uint8 * compBytes, uint32 numComp)
+   ByteBufferRef Inflate(const uint8 * compBytes, uint32 numComp, uint32 maxBufferSizeToAlloc)
    {
-      ByteBufferRef ret;
+      if (_inflateOkay == false) return B_ZLIB_ERROR;
 
       bool independent;
-      const int32 rawLen = GetInflatedSizeAux(compBytes, numComp, &independent);
-      if ((rawLen >= 0)&&(_inflateOkay))
-      {
-         if (rawLen == 0) return GetByteBufferFromPool(0);  // corner-case of a compressed zero-byte buffer
-         if ((independent)&&(inflateReset(&_inflater) != Z_OK))
-         {
-            _inflateOkay = false;
-            return ByteBufferRef();
-         }
+      const io_status_t inflatedSize = GetInflatedSizeAux(compBytes, numComp, &independent);
+      MRETURN_ON_ERROR(inflatedSize);
 
-         ret = GetByteBufferFromPool(rawLen);
-         if (ret())
-         {
-            _inflater.next_in   = (Bytef *) (compBytes+ZLIB_CODEC_HEADER_SIZE);
-            _inflater.total_in  = 0;
-            _inflater.avail_in  = numComp-ZLIB_CODEC_HEADER_SIZE;
+      const uint32 numInflatedBytes = (uint32) inflatedSize.GetByteCount();
+      if (numInflatedBytes > maxBufferSizeToAlloc) return B_RESOURCE_LIMIT;
+      if (numInflatedBytes == 0) return GetByteBufferFromPool(0);  // corner-case of a compressed zero-byte buffer
+      if ((independent)&&(inflateReset(&_inflater) != Z_OK)) {_inflateOkay = false; return B_ZLIB_ERROR;}
 
-            _inflater.next_out  = ret()->GetBuffer();
-            _inflater.total_out = 0;
-            _inflater.avail_out = ret()->GetNumBytes();
+      ByteBufferRef ret = GetByteBufferFromPool(numInflatedBytes);
+      MRETURN_ON_ERROR(ret);
 
-            const int zRet = inflate(&_inflater, Z_SYNC_FLUSH);
-            if (((zRet != Z_OK)&&(zRet != Z_STREAM_END))||((int32)_inflater.total_out != rawLen)) ret.Reset();  // oopsie!
-         }
-      }
+      _inflater.next_in   = (Bytef *) (compBytes+ZLIB_CODEC_HEADER_SIZE);
+      _inflater.total_in  = 0;
+      _inflater.avail_in  = numComp-ZLIB_CODEC_HEADER_SIZE;
+
+      _inflater.next_out  = ret()->GetBuffer();
+      _inflater.total_out = 0;
+      _inflater.avail_out = ret()->GetNumBytes();
+
+      const int zRet = inflate(&_inflater, Z_SYNC_FLUSH);
+      if (((zRet != Z_OK)&&(zRet != Z_STREAM_END))||(_inflater.total_out != numInflatedBytes)) ret = B_ZLIB_ERROR;  // oopsie!
+
       return ret;
    }
 
-   status_t Inflate(const uint8 * compBytes, uint32 numComp, ByteBuffer & outBuf)
+   status_t Inflate(const uint8 * compBytes, uint32 numComp, ByteBuffer & outBuf, uint32 maxBufferSizeToAlloc)
    {
+      if (_inflateOkay == false) return B_ZLIB_ERROR;
+
       bool independent;
-      const int32 rawLen = GetInflatedSizeAux(compBytes, numComp, &independent);
-      if (rawLen < 0)            return B_BAD_ARGUMENT;
-      if (_inflateOkay == false) return B_BAD_OBJECT;
-      if (rawLen == 0) {outBuf.Clear(); return B_NO_ERROR;}  // corner-case of a compressed zero-byte buffer
+      const io_status_t inflatedSize = GetInflatedSizeAux(compBytes, numComp, &independent);
+      MRETURN_ON_ERROR(inflatedSize);
 
-      if ((independent)&&(inflateReset(&_inflater) != Z_OK))
-      {
-         _inflateOkay = false;
-         return B_ZLIB_ERROR;
-      }
+      const uint32 numInflatedBytes = (uint32) inflatedSize.GetByteCount();
+      if (numInflatedBytes > maxBufferSizeToAlloc) return B_RESOURCE_LIMIT;
+      if (numInflatedBytes == 0) {outBuf.Clear(); return B_NO_ERROR;}  // corner-case of a compressed zero-byte buffer
+      if ((independent)&&(inflateReset(&_inflater) != Z_OK)) {_inflateOkay = false; return B_ZLIB_ERROR;}
 
-      MRETURN_ON_ERROR(outBuf.SetNumBytes(rawLen, false));
+      MRETURN_ON_ERROR(outBuf.SetNumBytes(numInflatedBytes, false));
 
       _inflater.next_in   = (Bytef *) (compBytes+ZLIB_CODEC_HEADER_SIZE);
       _inflater.total_in  = 0;
@@ -185,7 +182,7 @@ public:
       _inflater.avail_out = outBuf.GetNumBytes();
 
       const int zRet = inflate(&_inflater, Z_SYNC_FLUSH);
-      return (((zRet != Z_OK)&&(zRet != Z_STREAM_END))||((int32)_inflater.total_out != rawLen)) ? B_ZLIB_ERROR : B_NO_ERROR;
+      return (((zRet != Z_OK)&&(zRet != Z_STREAM_END))||((uint32)_inflater.total_out != numInflatedBytes)) ? B_ZLIB_ERROR : B_NO_ERROR;
    }
 
    status_t ReadAndDeflateAndWrite(DataIO & sourceRawIO, DataIO & destDeflatedIO, bool independent, uint32 totalBytesToRead)
@@ -257,21 +254,18 @@ public:
       MRETURN_ON_ERROR(sourceDeflatedIO.ReadFully(headerBuf, sizeof(headerBuf)));
 
       bool independent;
-      const int32 numBytesToBeWritten = GetInflatedSizeAux(headerBuf, sizeof(headerBuf), &independent);
-      if (numBytesToBeWritten < 0) return B_BAD_DATA;
+      const io_status_t inflatedSize = GetInflatedSizeAux(headerBuf, sizeof(headerBuf), &independent);
+      MRETURN_ON_ERROR(inflatedSize);
 
-      if ((independent)&&(inflateReset(&_inflater) != Z_OK))
-      {
-         _inflateOkay = false;
-         return B_ZLIB_ERROR;
-      }
+      if ((independent)&&(inflateReset(&_inflater) != Z_OK)) {_inflateOkay = false; return B_ZLIB_ERROR;}
 
       _inflater.next_in   = scratchInBuf.GetBuffer();
       _inflater.avail_in  = 0;
       _inflater.total_in  = 0;
       _inflater.total_out = 0;
 
-      while(_inflater.total_out < (uint32)numBytesToBeWritten)
+      const uint32 numBytesToBeWritten = inflatedSize.GetByteCount();
+      while(_inflater.total_out < numBytesToBeWritten)
       {
          // We'll always inflate to the same destination, since we Write() all inflated bytes out immediately each time
          _inflater.next_out  = scratchOutBuf.GetBuffer();
@@ -293,7 +287,8 @@ public:
 
          // If inflate() generated some inflated bytes, write them out to the destInflatedIO
          const int32 numBytesProduced = (int32)(_inflater.next_out-scratchOutBuf.GetBuffer());
-         if (numBytesProduced > 0) MRETURN_ON_ERROR(destInflatedIO.WriteFully(scratchOutBuf.GetBuffer(), numBytesProduced));
+              if (numBytesProduced > 0) MRETURN_ON_ERROR(destInflatedIO.WriteFully(scratchOutBuf.GetBuffer(), numBytesProduced));
+         else if (zRet == Z_STREAM_END) return B_ZLIB_ERROR; // Oops, stream ended early; no sense looping forever
       }
       return B_NO_ERROR;
    }
@@ -346,19 +341,19 @@ status_t ZLibCodec :: Deflate(const uint8 * rawBytes, uint32 numRaw, bool indepe
    return _imp ? _imp->Deflate(rawBytes, numRaw, independent, outBuf, addHeaderBytes, addFooterBytes) : B_BAD_OBJECT;
 }
 
-int32 ZLibCodec :: GetInflatedSize(const uint8 * compBytes, uint32 numComp, bool * optRetIsIndependent) const
+io_status_t ZLibCodec :: GetInflatedSize(const uint8 * compBytes, uint32 numComp, bool * optRetIsIndependent) const
 {
    return GetInflatedSizeAux(compBytes, numComp, optRetIsIndependent);
 }
 
-ByteBufferRef ZLibCodec :: Inflate(const uint8 * compBytes, uint32 numComp)
+ByteBufferRef ZLibCodec :: Inflate(const uint8 * compBytes, uint32 numComp, uint32 maxBufferSizeToAlloc)
 {
-   return _imp ? _imp->Inflate(compBytes, numComp) : ByteBufferRef();
+   return _imp ? _imp->Inflate(compBytes, numComp, maxBufferSizeToAlloc) : ByteBufferRef();
 }
 
-status_t ZLibCodec :: Inflate(const uint8 * compBytes, uint32 numComp, ByteBuffer & outBuf)
+status_t ZLibCodec :: Inflate(const uint8 * compBytes, uint32 numComp, ByteBuffer & outBuf, uint32 maxBufferSizeToAlloc)
 {
-   return _imp ? _imp->Inflate(compBytes, numComp, outBuf) : B_BAD_OBJECT;
+   return _imp ? _imp->Inflate(compBytes, numComp, outBuf, maxBufferSizeToAlloc) : B_BAD_OBJECT;
 }
 
 status_t ZLibCodec :: ReadAndDeflateAndWrite(DataIO & sourceRawIO, DataIO & destDeflatedIO, bool independent, uint32 totalBytesToRead)

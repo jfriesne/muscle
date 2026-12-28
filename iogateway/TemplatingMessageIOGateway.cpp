@@ -140,7 +140,7 @@ MessageRef TemplatingMessageIOGateway :: UnflattenHeaderAndMessage(const ConstBy
    ZLibCodec * enc = GetReceiveCodec(encoding);
    if (enc)
    {
-      expRef = enc->Inflate(bb->GetBuffer()+offset, bb->GetNumBytes()-offset);
+      expRef = enc->Inflate(bb->GetBuffer()+offset, bb->GetNumBytes()-offset, GetMaxIncomingMessageSize());
       if (expRef())
       {
          bb = expRef();

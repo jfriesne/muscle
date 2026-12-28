@@ -209,15 +209,54 @@ static inline void SetFieldDataLength(   void * ftptr, uint32 newVal) {UMWriteIn
 
 static const uint32 MINIMUM_FIELD_HEADERS_SIZE = (3*sizeof(uint32));  // name_length, type_code, data_length (name_string and data not included!)
 
+/** Returns UTrue iff the field starting at (ptr) is located entirely inside (msg)'s valid bytes and has a NUL-terminated name.
+  * The length-values in the field may have come from an untrusted source, so nothing in the field should be used until this function has approved it.
+  */
 static UBool IsFieldPointerValid(const UMessage * msg, uint8 * ptr)
 {
-   void * ftptr = (GetNumValidBytesAt(msg, ptr) >= MINIMUM_FIELD_HEADERS_SIZE) ? GetFieldTypePointer(ptr) : NULL;
-   if ((ftptr)&&(GetNumValidBytesAt(msg, ((uint8*)ftptr)) >= (sizeof(uint32)+sizeof(uint32))))
+   uint32 numBytesLeft = GetNumValidBytesAt(msg, ptr);
+   if (numBytesLeft < MINIMUM_FIELD_HEADERS_SIZE) return UFalse;
+   numBytesLeft -= MINIMUM_FIELD_HEADERS_SIZE;
+
+   /* Note that we compare lengths rather than pointers here, so that a very large length can't cause a pointer to wrap around */
+   const uint32 nameLength = GetFieldNameLength(ptr);
+   if ((nameLength == 0)||(nameLength > numBytesLeft)||(GetFieldName(ptr)[nameLength-1] != '\0')) return UFalse;
+   numBytesLeft -= nameLength;
+
+   return (GetFieldDataLength(GetFieldTypePointer(ptr)) <= numBytesLeft) ? UTrue : UFalse;
+}
+
+/** Returns a pointer to the (idx)'th variable-sized item in a field, or NULL if that item isn't present or isn't located entirely inside the field's data.
+  * @param ftptr the field's type-pointer.  The field must have already been approved by IsFieldPointerValid().
+  * @param numHeaderBytes how many bytes of field-data come before the first item's length-prefix
+  * @param minItemSize items smaller than this many bytes are considered to be malformed
+  * @param idx index of the item to return
+  * @param retItemSize on success, the item's size in bytes is written here
+  */
+static const uint8 * GetVariableSizedItem(void * ftptr, uint32 numHeaderBytes, uint32 minItemSize, uint32 idx, uint32 * retItemSize)
+{
+   const uint8 * ptr   = GetFieldData(ftptr);
+   uint32 numBytesLeft = GetFieldDataLength(ftptr);
+   if (numBytesLeft < numHeaderBytes) return NULL;
+
+   ptr          += numHeaderBytes;
+   numBytesLeft -= numHeaderBytes;
+   while(numBytesLeft >= sizeof(uint32))
    {
-      uint8 * fData = GetFieldData(ftptr);
-      return (GetNumValidBytesAt(msg, fData) > 0);
+      const uint32 itemSize = UMReadInt32(ptr);
+      ptr          += sizeof(uint32);
+      numBytesLeft -= sizeof(uint32);
+      if ((itemSize < minItemSize)||(itemSize > numBytesLeft)) return NULL;  /* paranoia */
+      if (idx == 0)
+      {
+         *retItemSize = itemSize;
+         return ptr;
+      }
+      ptr          += itemSize;  /* move past this item, to the next item's length-prefix */
+      numBytesLeft -= itemSize;
+      idx--;
    }
-   return UFalse;
+   return NULL;
 }
 
 static void IncreaseCurrentFieldDataLength(UMessage * msg, uint32 numBytes);  /* forward declaration */
@@ -513,12 +552,9 @@ void UMIteratorInitialize(UMessageFieldNameIterator * iter, const UMessage * msg
 {
    iter->_message  = (UMessage *) msg;
    iter->_typeCode = typeCode;
-   if (msg->_numValidBytes > MESSAGE_HEADER_SIZE)
-   {
-      iter->_currentField = msg->_buffer+MESSAGE_HEADER_SIZE;
-      if (UMIteratorCurrentFieldMatches(iter) == UFalse) UMIteratorAdvance(iter);
-   }
-   else iter->_currentField = NULL;
+   iter->_currentField = msg->_buffer ? (msg->_buffer+MESSAGE_HEADER_SIZE) : NULL;
+   if ((iter->_currentField)&&(IsFieldPointerValid(msg, iter->_currentField) == UFalse)) iter->_currentField = NULL;
+   if (UMIteratorCurrentFieldMatches(iter) == UFalse) UMIteratorAdvance(iter);
 }
 
 static uint32 GetNumItemsInField(const UMessage * msg, void * ftptr)
@@ -553,11 +589,15 @@ static uint32 GetNumItemsInField(const UMessage * msg, void * ftptr)
                printf("MicroMessage:  GetNumItemsInField:  sub-Message size " UINT32_FORMAT_SPEC " was too small!\n", msgSize);
                break;  /* paranoia -- avoid infinite loop */
             }
-            fdata += msgSize;
 
-            const uint32 moveBy = sizeof(uint32)+msgSize;
-            numBytes = (numBytes>moveBy)?(numBytes-moveBy):0;
-            if (fdata > (msg->_buffer+msg->_numValidBytes)) numBytes = 0;  /* paranoia */
+            numBytes -= sizeof(uint32);
+            if (msgSize > numBytes)
+            {
+               printf("MicroMessage:  GetNumItemsInField:  sub-Message size " UINT32_FORMAT_SPEC " was too large!  (only " UINT32_FORMAT_SPEC " bytes left in field)\n", msgSize, numBytes);
+               break;  /* paranoia -- avoid reading past the end of the field */
+            }
+            fdata    += msgSize;
+            numBytes -= msgSize;
             ret++;
          }
          return ret;
@@ -589,19 +629,11 @@ void UMIteratorAdvance(UMessageFieldNameIterator * iter)
       uint8 * ftptr = GetFieldTypePointer(iter->_currentField);
       const uint32 fieldDataLen = GetFieldDataLength(ftptr);
       iter->_currentField = ftptr+(sizeof(uint32)+sizeof(uint32)+fieldDataLen);
-      if (iter->_currentField > (iter->_message->_buffer+iter->_message->_numValidBytes))
-      {
-         printf("UMIteratorAdvance:  Iteration left the valid data range (" UINT32_FORMAT_SPEC " > " UINT32_FORMAT_SPEC "), aborting iteration!\n", (uint32)(iter->_currentField-iter->_message->_buffer), iter->_message->_numValidBytes);
-         iter->_currentField = NULL;
-      }
-      else
+      if (IsFieldPointerValid(iter->_message, iter->_currentField) == UFalse)
       {
          const uint32 bytesLeft = GetNumValidBytesAt(iter->_message, iter->_currentField);
-         if (bytesLeft < MINIMUM_FIELD_HEADERS_SIZE)
-         {
-            if (bytesLeft > 0) printf("UMIteratorAdvance:  Iteration found too-short field-header (" UINT32_FORMAT_SPEC " < " UINT32_FORMAT_SPEC "), aborting iteration!\n", bytesLeft, MINIMUM_FIELD_HEADERS_SIZE);
-            iter->_currentField = NULL;
-         }
+         if (bytesLeft > 0) printf("UMIteratorAdvance:  Iteration found a malformed field (" UINT32_FORMAT_SPEC " bytes left), aborting iteration!\n", bytesLeft);
+         iter->_currentField = NULL;
       }
       if (UMIteratorCurrentFieldMatches(iter)) return;
    }
@@ -906,21 +938,9 @@ const char * UMGetString(const UMessage * msg, const char * fieldName, uint32 id
    void * ftptr = GetFieldTypePointer(field);
    if (idx >= GetNumItemsInField(msg, ftptr)) return NULL;
 
-   const uint8 * afterEndOfField = GetFieldData(ftptr)+GetFieldDataLength(ftptr);
-   const uint8 * pointerToString = ((uint8 *)ftptr)+(4*sizeof(uint32));  /* skip past the field-type, field-size, number-of-items, and first-string-length fields */
-   while(idx > 0)
-   {
-      const uint32 stringSize = UMReadInt32(pointerToString-sizeof(uint32));
-      if ((stringSize+sizeof(uint32)) > (uint32)(afterEndOfField-pointerToString)) return NULL;  /* paranoia */
-      pointerToString += UMReadInt32(pointerToString-sizeof(uint32))+sizeof(uint32);  /* move past the string and the next string's string-length-field */
-      idx--;
-   }
-
-   if (pointerToString >= afterEndOfField) return NULL;
-
-   UBool foundNULByte = UFalse;
-   for (const uint8 * p = pointerToString; p<afterEndOfField; p++) {if (*p == '\0') {foundNULByte = UTrue; break;}}
-   return (foundNULByte == UTrue) ? (const char *) pointerToString : NULL;
+   uint32 stringSize;
+   const uint8 * pointerToString = GetVariableSizedItem(ftptr, sizeof(uint32), 1, idx, &stringSize);  /* sizeof(uint32) to skip past the number-of-items field */
+   return ((pointerToString)&&(memchr(pointerToString, '\0', stringSize))) ? (const char *) pointerToString : NULL;
 }
 
 c_status_t UMFindData(const UMessage * msg, const char * fieldName, uint32 dataType, uint32 idx, const void ** retDataBytes, uint32 * retNumBytes)
@@ -931,19 +951,12 @@ c_status_t UMFindData(const UMessage * msg, const char * fieldName, uint32 dataT
    void * ftptr = GetFieldTypePointer(field);
    if (idx >= GetNumItemsInField(msg, ftptr)) return CB_ERROR;
 
-   const uint8 * afterEndOfField = GetFieldData(ftptr)+GetFieldDataLength(ftptr);
-   const uint8 * pointerToBlob = ((uint8 *)ftptr)+(4*sizeof(uint32));  /* skip past the field-type, field-size, num-items, and first-blob-length fields */
-   while(idx > 0)
-   {
-      const uint32 blobSize = UMReadInt32(pointerToBlob-sizeof(uint32));  /* move past the blob and the next blob's string-length-field */
-      if ((blobSize+sizeof(uint32)) > (uint32)(afterEndOfField-pointerToBlob)) return CB_ERROR;  // paranoia
-      pointerToBlob += blobSize+sizeof(uint32);  /* move past the blob and the next blob's string-length-field */
-      idx--;
-   }
-   if (pointerToBlob >= afterEndOfField) return CB_ERROR;
+   uint32 blobSize;
+   const uint8 * pointerToBlob = GetVariableSizedItem(ftptr, sizeof(uint32), 0, idx, &blobSize);  /* sizeof(uint32) to skip past the number-of-items field */
+   if (pointerToBlob == NULL) return CB_ERROR;
 
    *retDataBytes = pointerToBlob;
-   *retNumBytes  = UMReadInt32(pointerToBlob-sizeof(uint32));
+   *retNumBytes  = blobSize;
    return CB_NO_ERROR;
 }
 
@@ -952,17 +965,9 @@ c_status_t UMFindMessage(const UMessage * msg, const char * fieldName, uint32 id
    uint8 * field = GetFieldByName(msg, fieldName, B_MESSAGE_TYPE);
    if (field == NULL) return CB_ERROR;
 
-   void * ftptr = GetFieldTypePointer(field);
-   const uint8 * afterEndOfField = GetFieldData(ftptr)+GetFieldDataLength(ftptr);
-   const uint8 * pointerToMsg = ((uint8 *)ftptr)+(3*sizeof(uint32));  /* skip past the field-type, field-size, and first-msg-length fields (there is no field-size field) */
-   while(idx > 0)
-   {
-      const uint32 msgSize = UMReadInt32(pointerToMsg-sizeof(uint32));
-      if ((msgSize < MESSAGE_HEADER_SIZE)||((msgSize+sizeof(uint32)) > (uint32)(afterEndOfField-pointerToMsg))) return CB_ERROR;  /* paranoia */
-      pointerToMsg += msgSize+sizeof(uint32);  /* move past the msg and the next msg's msg-length-field */
-      idx--;
-   }
-   return UMInitializeWithExistingData(retMessage, pointerToMsg, UMReadInt32(pointerToMsg-sizeof(uint32)));
+   uint32 msgSize;
+   const uint8 * pointerToMsg = GetVariableSizedItem(GetFieldTypePointer(field), 0, MESSAGE_HEADER_SIZE, idx, &msgSize);  /* 0 because there is no number-of-items field for this type */
+   return pointerToMsg ? UMInitializeWithExistingData(retMessage, pointerToMsg, msgSize) : CB_ERROR;
 }
 
 UBool UMGetBoolFromArray(UBoolArrayHandle handle, uint32 idx)
