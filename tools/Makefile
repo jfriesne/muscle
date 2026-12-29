@@ -39,6 +39,8 @@ GCCFLAGS = -fno-exceptions -DMUSCLE_NO_EXCEPTIONS
 CXXFLAGS = $(CFLAGS) -O3 $(DEFINES)
 CXXFLAGS += -std=c++11 -W -Wall
 
+#CXXFLAGS += -I/Users/jaf/d2daemons/submodules/mslicommon/submodules/openssl/temp_install/include
+
 LFLAGS =
 LIBS =  -lpthread
 EXECUTABLES = microchatclient microreflectclient minireflectclient minichatclient calctypecode printtypecode singlethreadedreflectclient multithreadedreflectclient muscleproxy portscan striphextermoutput deadlock rwdeadlock portableplaintextclient uploadstress bandwidthtester readmessage daemonsitter hexterm udpproxy serialproxy printsourcelocations findsourcelocations chatclient snoopsharedmem erasesharedmem
@@ -155,7 +157,7 @@ uploadstress : $(STDOBJS) Message.o AbstractMessageIOGateway.o MessageIOGateway.
 portableplaintextclient : $(STDOBJS) Message.o AbstractMessageIOGateway.o PlainTextMessageIOGateway.o String.o portableplaintextclient.o StackTrace.o SysLog.o PulseNode.o SetupSystem.o ByteBuffer.o ZLibCodec.o StdinDataIO.o FileDescriptorDataIO.o
 	$(CXX) $(LFLAGS) -o $@ $^ $(LIBS)
 
-daemonsitter : $(STDOBJS) Message.o AbstractMessageIOGateway.o PlainTextMessageIOGateway.o String.o MiscUtilityFunctions.o ChildProcessDataIO.o daemonsitter.o StackTrace.o SysLog.o PulseNode.o SetupSystem.o ByteBuffer.o StdinDataIO.o ReflectServer.o ServerComponent.o AbstractReflectSession.o MessageIOGateway.o TemplatingMessageIOGateway.o StdinDataIO.o FileDescriptorDataIO.o ZLibCodec.o
+daemonsitter : $(STDOBJS) $(SSLOBJS) Message.o AbstractMessageIOGateway.o PlainTextMessageIOGateway.o String.o MiscUtilityFunctions.o ChildProcessDataIO.o daemonsitter.o StackTrace.o SysLog.o PulseNode.o SetupSystem.o ByteBuffer.o StdinDataIO.o ReflectServer.o ServerComponent.o AbstractReflectSession.o MessageIOGateway.o TemplatingMessageIOGateway.o StdinDataIO.o FileDescriptorDataIO.o ZLibCodec.o
 	$(CXX) $(LFLAGS) -o $@ $^ $(LIBS)
 
 hexterm : $(STDOBJS) $(HEXTERMOBJS)

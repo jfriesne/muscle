@@ -15,7 +15,7 @@ StringMatcherRef GetStringMatcherFromPool() {return StringMatcherRef(_stringMatc
 StringMatcherRef GetStringMatcherFromPool(const String & matchString, bool isSimpleFormat)
 {
    StringMatcherRef ret(_stringMatcherPool.ObtainObject());
-   if (ret()->SetPattern(matchString, isSimpleFormat).IsError()) ret.Reset();
+   MRETURN_ON_ERROR(ret()->SetPattern(matchString, isSimpleFormat));
    return ret;
 }
 

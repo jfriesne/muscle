@@ -593,13 +593,16 @@ MessageRef MessageIOGateway :: ExecuteSynchronousMessageRPCCall(const Message & 
 
    MessageRef retMsg;
    {
+      DummyMessageRef reqRef(const_cast<Message &>(requestMessage));
+
       status_t ret;
-      if ((AddOutgoingMessage(DummyMessageRef(const_cast<Message &>(requestMessage))).IsOK(ret))
-        &&(ExecuteSynchronousMessaging(&receiver, timeoutPeriod)                     .IsOK(ret)))
+      if ((AddOutgoingMessage(reqRef).IsOK(ret))&&(ExecuteSynchronousMessaging(&receiver, timeoutPeriod).IsOK(ret)))
       {
          retMsg = receiver.GetMessages().HasItems() ? receiver.GetMessages().Head() : GetMessageFromPool();
       }
       else retMsg.SetStatus(ret);
+
+      Reset(); // avoid a potential dangling-reference in the outgoing Message queue after a failure
    }
 
    SetDataIO(oldIO);  // restore any previous I/O
@@ -624,10 +627,12 @@ status_t MessageIOGateway :: ExecuteSynchronousMessageSend(const Message & reque
       TCPSocketDataIO tsdio(s, false);
       SetDataIO(DummyDataIORef(tsdio));
       QueueGatewayMessageReceiver receiver;
-      if (AddOutgoingMessage(DummyMessageRef(const_cast<Message &>(requestMessage))).IsOK(ret))
+      DummyMessageRef reqRef(const_cast<Message &>(requestMessage));
+      if (AddOutgoingMessage(reqRef).IsOK(ret))
       {
          NestCountGuard ncg(_noRPCReply);  // so that we'll return as soon as we've sent the request Message, and not wait for a reply Message.
          ret = ExecuteSynchronousMessaging(&receiver, timeoutPeriod);
+         Reset(); // avoid a potential dangling-reference in the outgoing Message queue after a failure
       }
       SetDataIO(oldIO);
    }

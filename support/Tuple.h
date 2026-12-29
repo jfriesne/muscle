@@ -8,6 +8,20 @@
 
 namespace muscle {
 
+// this macro is the implementation for operator+=(const ItemType & value) and friends
+// I made the macro just to avoid having to copy-and-paste the same code in four different places
+#define MUSCLE_TUPLE_ADJUST_BY_ITEM_IMP(op, value)       \
+   if (IsItemLocatedInThisContainer(value))              \
+   {                                                     \
+      const ItemType temp(value);                        \
+      return operator op(temp);                          \
+   }                                                     \
+   else                                                  \
+   {                                                     \
+      for (int i=0; i<NumItems; i++) _items[i] op value; \
+      return *this;                                      \
+   }
+
 /** Templated base class representing a fixed-size array of numeric values that can be operated on in parallel.
   * @tparam NumItems the number of items to hold in the Tuple
   * @tparam ItemType the type of each of the items
@@ -79,22 +93,22 @@ public:
    /** Adds (value) to all indices in this object
      * @param value the value to add to each of our own values
      */
-   Tuple & operator +=(const ItemType & value) {for (int i=0; i<NumItems; i++) _items[i] += value; return *this;}
+   Tuple & operator +=(const ItemType & value) {MUSCLE_TUPLE_ADJUST_BY_ITEM_IMP(+=, value);}
 
    /** Subtracts (value) from all indices in this object.
      * @param value the value to subtract from each of our own values
      */
-   Tuple & operator -=(const ItemType & value) {for (int i=0; i<NumItems; i++) _items[i] -= value; return *this;}
+   Tuple & operator -=(const ItemType & value) {MUSCLE_TUPLE_ADJUST_BY_ITEM_IMP(-=, value);}
 
    /** Multiplies all indices in this object by (value)
      * @param value the value to multiple each of our own values by
      */
-   Tuple & operator *=(const ItemType & value) {for (int i=0; i<NumItems; i++) _items[i] *= value; return *this;}
+   Tuple & operator *=(const ItemType & value) {MUSCLE_TUPLE_ADJUST_BY_ITEM_IMP(*=, value);}
 
    /** Divides all indices in this object by (value)
      * @param value the value to divide each of our own values by
      */
-   Tuple & operator /=(const ItemType & value) {for (int i=0; i<NumItems; i++) _items[i] /= value; return *this;}
+   Tuple & operator /=(const ItemType & value) {MUSCLE_TUPLE_ADJUST_BY_ITEM_IMP(/=, value);}
 
    /** Shifts the values of the indices left (numPlaces) spaces.  Default values (typically zero) are filled in on the right.
      * @param numPlaces How many places to shift our values left by

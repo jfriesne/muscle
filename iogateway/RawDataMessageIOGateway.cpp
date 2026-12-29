@@ -32,7 +32,14 @@ io_status_t
 RawDataMessageIOGateway ::
 DoOutputImplementation(uint32 maxBytes)
 {
-   TCHECKPOINT;
+   return DoOutputImplementationAux(maxBytes, 200);
+}
+
+io_status_t
+RawDataMessageIOGateway ::
+DoOutputImplementationAux(uint32 maxBytes, uint32 maxRecurseCount)
+{
+   if (maxRecurseCount == 0) return (int32)0;  // don't blow the stack!
 
    const Message * msg = _sendMsgRef();
    if (msg == NULL)
@@ -57,7 +64,7 @@ DoOutputImplementation(uint32 maxBytes)
          else
          {
             _sendMsgRef.Reset();  // no more data available?  Go to the next message then.
-            return DoOutputImplementation(maxBytes);
+            return DoOutputImplementationAux(maxBytes, maxRecurseCount-1);
          }
       }
 
@@ -78,7 +85,7 @@ DoOutputImplementation(uint32 maxBytes)
             if (bytesWritten.GetByteCount() > 0)
             {
                _sendBufByteOffset = _sendBufLength;  // We don't support partial sends for UDP style, so pretend the whole thing was sent
-               return bytesWritten + DoOutputImplementation((maxBytes>(uint32)bytesWritten.GetByteCount())?(maxBytes-bytesWritten.GetByteCount()):0);
+               return bytesWritten + DoOutputImplementationAux((maxBytes>(uint32)bytesWritten.GetByteCount())?(maxBytes-bytesWritten.GetByteCount()):0, maxRecurseCount-1);
             }
          }
          else
@@ -89,7 +96,7 @@ DoOutputImplementation(uint32 maxBytes)
             if (bytesWritten.GetByteCount() > 0)
             {
                _sendBufByteOffset += bytesWritten.GetByteCount();
-               return bytesWritten + DoOutputImplementation(maxBytes-bytesWritten.GetByteCount());
+               return bytesWritten + DoOutputImplementationAux(maxBytes-bytesWritten.GetByteCount(), maxRecurseCount-1);
             }
          }
       }
@@ -98,12 +105,18 @@ DoOutputImplementation(uint32 maxBytes)
    return io_status_t();
 }
 
-
 io_status_t
 RawDataMessageIOGateway ::
 DoInputImplementation(AbstractGatewayMessageReceiver & receiver, uint32 maxBytes)
 {
-   TCHECKPOINT;
+   return DoInputImplementationAux(receiver, maxBytes, 200);
+}
+
+io_status_t
+RawDataMessageIOGateway ::
+DoInputImplementationAux(AbstractGatewayMessageReceiver & receiver, uint32 maxBytes, uint32 maxRecurseCount)
+{
+   if (maxRecurseCount == 0) return (int32)0;  // don't blow the stack!
 
    const uint32 mtuSize = GetMaximumPacketSize();
    if (mtuSize > 0)
@@ -166,7 +179,7 @@ DoInputImplementation(AbstractGatewayMessageReceiver & receiver, uint32 maxBytes
                CallMessageReceivedFromGateway(receiver, _recvMsgRef);
                _recvMsgRef.Reset();
 
-               return bytesRead+(IsSuggestedTimeSliceExpired() ? io_status_t() : DoInputImplementation(receiver, maxBytes-bytesRead.GetByteCount()));
+               return bytesRead+(IsSuggestedTimeSliceExpired() ? io_status_t() : DoInputImplementationAux(receiver, maxBytes-bytesRead.GetByteCount(), maxRecurseCount-1));
             }
          }
          return bytesRead;

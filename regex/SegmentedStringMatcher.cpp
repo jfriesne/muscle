@@ -38,6 +38,14 @@ void SegmentedStringMatcher :: Clear()
 
 status_t SegmentedStringMatcher :: SetPattern(const String & s, bool isSimple, const char * sc, uint32 maxSegments)
 {
+   if ((&s == &_pattern)||(_sepChars.IsCharInLocalArray(sc)))
+   {
+      // Avoid stepping on our own feet!
+      const String tempPattern  = s;
+      const String tempSepChars = sc;
+      return SetPattern(tempPattern, isSimple, (sc != NULL) ? tempSepChars() : sc, maxSegments);
+   }
+
    if ((isSimple)&&(s.StartsWith("~")))
    {
       MRETURN_ON_ERROR(SetPatternAux(s.Substring(1), isSimple, sc, maxSegments));
@@ -65,7 +73,7 @@ status_t SegmentedStringMatcher :: SetPatternAux(const String & s, bool isSimple
       else
       {
          StringMatcherRef subMatcherRef = GetStringMatcherFromPool(t, isSimple);
-         if (subMatcherRef() == NULL) {Clear(); MRETURN_OUT_OF_MEMORY;}
+         if (subMatcherRef.GetStatus().IsError(ret))        {Clear(); return ret;}
          if (_segments.AddTail(subMatcherRef).IsError(ret)) {Clear(); return ret;}
       }
    }

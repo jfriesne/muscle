@@ -15,6 +15,8 @@ CXXFLAGS  += -W -Wall -Wunused-result
 #CXXFLAGS += -DMUSCLE_ENABLE_MEMORY_TRACKING
 #CXXFLAGS += -DMUSCLE_AVOID_STDINT
 
+#CXXFLAGS += -I/Users/jaf/d2daemons/submodules/mslicommon/submodules/openssl/temp_install/include
+
 # run "ENABLECATALYST=1 make -j4 libmuscle.a" if you want to build libmuscle.a for Catalyst
 ifneq ($(ENABLECATALYST),)
    CATALYSTFLAGS = -target x86_64-apple-ios13.0-macabi -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX10.15.sdk -isystem /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX10.15.sdk/System/iOSSupport/usr/include -iframework /Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX10.15.sdk/System/iOSSupport/System/Library/Frameworks

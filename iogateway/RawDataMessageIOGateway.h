@@ -53,6 +53,9 @@ protected:
    virtual io_status_t DoInputImplementation(AbstractGatewayMessageReceiver & receiver, uint32 maxBytes = MUSCLE_NO_LIMIT);
 
 private:
+   io_status_t DoInputImplementationAux(AbstractGatewayMessageReceiver & receiver, uint32 maxBytes, uint32 maxReurseCount);
+   io_status_t DoOutputImplementationAux(uint32 maxBytes, uint32 maxRecurseCount);
+
    MessageRef _sendMsgRef;
    const void * _sendBuf;
    int32 _sendBufLength;      // # of bytes in current buffer

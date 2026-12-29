@@ -30,6 +30,8 @@ key:  - new feature
      detection and handling of malformed/malicious incoming Messages.
    o ZLibCoded::GetInflatedSize() now returns an io_status_t instead of
      an int32, for better error-reporting.
+   o Updated the example SSL certificate in the ssl folder to the currently
+     recommended encoding (ec instead of 1024-bit RSA)
    * Win32 implementation of ChildProcessDataIO didn't deliver the child
      process's last stdout bytes before indicating EOF from Read().  Fixed.
    * Tweaked Connect() and ConnectAsync() to handle non-canonical
@@ -43,6 +45,16 @@ key:  - new feature
      SSL_write(), to avoid carry-over of error-states from previous operations.
    * ZLibCodec::ReadAndInflateAndWrite() now returns B_ZLIB_ERROR if the input
      ZLib stream ends early, instead of endlessly looping.
+   * Fixed a potential stack overflow in RawDataMessageIOGateway's
+     DoInputImplementation() and DoOutputImplementation() methods.
+   * Fixed a potential deadlock in DetectNetworkConfigChangesSession's
+     singleton-thread shutdown-sequence.
+   * SegmentedStringMatcher::SetPattern() now works correctly even when
+     its arguments are items inside the same SegmentedStringMatcher object.
+   * Tuple operators now work correctly even when their argument is an
+     item of the same Tuple object.
+   * Fixed a potential dangling-reference that could occur after a failed
+     call to MessageIOGateway::ExecuteSynchronousMessageRPCCall().
 
 9.94 - Released 10/22/2026
    - Moved the SSL-specific classes out of dataio and iogateway and into

@@ -126,10 +126,10 @@ public:
    }
 
    // Should be called ONLY from UnregisterFromSingletonThread()
-   status_t UnregisterSession(DetectNetworkConfigChangesSession * s)
+   status_t UnregisterSession(DetectNetworkConfigChangesSession * s, DetectNetworkConfigChangesThread ** optSetShutMeDown)
    {
       MRETURN_ON_ERROR(_registeredSessions.Remove(s));
-      if (_registeredSessions.IsEmpty()) ShutdownInternalThread();
+      if ((optSetShutMeDown)&&(_registeredSessions.IsEmpty())) *optSetShutMeDown = this;
       return B_NO_ERROR;
    }
 
@@ -266,6 +266,22 @@ public:
       static Message _defaultMsg(DNCCS_MESSAGE_INTERFACES_CHANGED);
       if (msg()) ThreadSafeSendMessageToSessions(msg);
             else ThreadSafeSendMessageToSessions(DummyMessageRef(_defaultMsg));
+   }
+
+   virtual void ShutdownInternalThread(bool waitForThread = true)
+   {
+      (void) _threadKeepGoingIfZero.AtomicIncrement();
+#ifdef __APPLE__
+      {
+         DECLARE_MUTEXGUARD(_threadRunLoopMutex);
+         if (_threadRunLoop) CFRunLoopStop((CFRunLoopRef)_threadRunLoop);
+      }
+#elif defined(WIN32)
+      SetEvent(_wakeupSignal);
+#endif
+
+      Thread::ShutdownInternalThread(waitForThread);
+      CleanupSignalling();
    }
 
 protected:
@@ -446,22 +462,6 @@ private:
          CleanupSignalling();
       }
       return ret;
-   }
-
-   virtual void ShutdownInternalThread(bool waitForThread = true)
-   {
-      (void) _threadKeepGoingIfZero.AtomicIncrement();
-#ifdef __APPLE__
-      {
-         DECLARE_MUTEXGUARD(_threadRunLoopMutex);
-         if (_threadRunLoop) CFRunLoopStop((CFRunLoopRef)_threadRunLoop);
-      }
-#elif defined(WIN32)
-      SetEvent(_wakeupSignal);
-#endif
-
-      Thread::ShutdownInternalThread(waitForThread);
-      CleanupSignalling();
    }
 
    status_t SetupSignalling()
@@ -705,18 +705,26 @@ static status_t RegisterWithSingletonThread(DetectNetworkConfigChangesSession * 
 
 static status_t UnRegisterFromSingletonThread(DetectNetworkConfigChangesSession * s)
 {
-   DECLARE_MUTEXGUARD(_singletonThreadMutex);
-   if (_singletonThread)
-   {
-      const status_t ret = _singletonThread->UnregisterSession(s);
-      if (_singletonThread->HasRegisteredSessions() == false)
+   status_t ret;
+   DetectNetworkConfigChangesThread * shutMeDown = NULL;
+
+   {  // yes, these braces are necessary
+      DECLARE_MUTEXGUARD(_singletonThreadMutex);
+      if (_singletonThread)
       {
-         delete _singletonThread;
-         _singletonThread = NULL;
-      }
-      return ret;
+         ret = _singletonThread->UnregisterSession(s, &shutMeDown);
+         if (_singletonThread->HasRegisteredSessions() == false) _singletonThread = NULL;  // we'll do the thread shutdown below
+      }                                                                                    // OUTSIDE of this critical section!
+      else ret = B_DATA_NOT_FOUND;
    }
-   else return B_DATA_NOT_FOUND;
+
+   if (shutMeDown)
+   {
+      (void) shutMeDown->ShutdownInternalThread();
+      delete shutMeDown;
+   }
+
+   return ret;
 }
 
 #endif
