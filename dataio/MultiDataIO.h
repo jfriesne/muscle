@@ -79,9 +79,11 @@ public:
 
    MUSCLE_NODISCARD virtual bool WantsOnReadReadyCallback() const;
    virtual void OnReadReady();
+   MUSCLE_NODISCARD virtual bool CanRead() const;
 
    MUSCLE_NODISCARD virtual bool WantsOnWriteReadyCallback() const;
    virtual void OnWriteReady();
+   MUSCLE_NODISCARD virtual bool CanWrite() const;
 
    /** Returns a read-only reference to our list of child DataIO objects. */
    MUSCLE_NODISCARD const Queue<DataIORef> & GetChildDataIOs() const {return _childIOs;}

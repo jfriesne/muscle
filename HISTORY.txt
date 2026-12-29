@@ -16,6 +16,8 @@ key:  - new feature
      take an optional (maxBufferSizeToAlloc) argument, and will error out with
      B_RESOURCE_LIMIT instead of trying to allocate an inflated-data buffer
      larger than that size.
+   - Added CanRead() and CanWrite() virtual methods to the DataIO class
+     (so SSLSocketDataIO can more efficiently handle OpenSSL's I/O semantics)
    o Calling Message::FindFlat(someByteBufferRef) now successfully populates the
      ByteBufferRef with the held FlatCountable object's flattened bytes, instead
      of returning B_TYPE_MISMATCH.
@@ -55,6 +57,10 @@ key:  - new feature
      item of the same Tuple object.
    * Fixed a potential dangling-reference that could occur after a failed
      call to MessageIOGateway::ExecuteSynchronousMessageRPCCall().
+   * SSLSocketDataIO::Read() now graceully returns 0 when passed a buffer
+     size of 0, rather than erroring out.
+   * Using SSLSocketDataIO for I/O could cause ReflectServer's event loop
+     to spin under certain conditions.  Fixed.
 
 9.94 - Released 10/22/2026
    - Moved the SSL-specific classes out of dataio and iogateway and into

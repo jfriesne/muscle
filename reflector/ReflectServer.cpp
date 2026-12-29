@@ -413,14 +413,15 @@ uint64 ReflectServer :: PrepareToWaitForEvents()
                const int sessionReadFD = session->GetSessionReadSelectSocket().GetFileDescriptor();
                if ((sessionReadFD >= 0)&&(session->IsConnectingAsync() == false))
                {
-                  session->_maxInputChunk = CheckPolicy(_preparedPolicies, session->GetInputPolicy(), PolicyHolder(session->IsReadyForInput() ? session : NULL, true), now);
-                  if ((session->_maxInputChunk > 0)||((dio)&&(dio->WantsOnReadReadyCallback()))) (void) _multiplexer.RegisterSocketForReadReady(sessionReadFD);
+                  // Note that we can rely on (dio) being non-NULL here because we know (sessionReadFD >= 0), which would never be the case if (dio) was NULL.
+                  session->_maxInputChunk = dio->CanRead() ? CheckPolicy(_preparedPolicies, session->GetInputPolicy(), PolicyHolder(session->IsReadyForInput() ? session : NULL, true), now) : 0;
+                  if ((session->_maxInputChunk > 0)||(dio->WantsOnReadReadyCallback())) (void) _multiplexer.RegisterSocketForReadReady(sessionReadFD);
                }
 
                const int sessionWriteFD = session->GetSessionWriteSelectSocket().GetFileDescriptor();
                if (sessionWriteFD >= 0)
                {
-                  bool out;
+                  bool out, wantsOnWriteReadyCallback = false;
                   if (session->IsConnectingAsync())
                   {
                      out = true;  // so we can watch for the async-connect event
@@ -431,13 +432,15 @@ uint64 ReflectServer :: PrepareToWaitForEvents()
                   }
                   else
                   {
+                     // Note that we can rely on (dio) being non-NULL here because we know (sessionWriteFD >= 0), which would never be the case if (dio) was NULL.
+                     wantsOnWriteReadyCallback = dio->WantsOnWriteReadyCallback();
                      session->_maxOutputChunk = CheckPolicy(_preparedPolicies, session->GetOutputPolicy(), PolicyHolder(session->HasBytesToOutput() ? session : NULL, false), now);
-                     out = ((session->_maxOutputChunk > 0)||((dio)&&(dio->WantsOnWriteReadyCallback())));
+                     out = ((session->_maxOutputChunk > 0)||(wantsOnWriteReadyCallback));
                   }
 
                   if (out)
                   {
-                     (void) _multiplexer.RegisterSocketForWriteReady(sessionWriteFD);
+                     if ((wantsOnWriteReadyCallback)||(dio->CanWrite())) (void) _multiplexer.RegisterSocketForWriteReady(sessionWriteFD);
                      if (session->_pendingLastByteOutputAt == 0) session->_lastByteOutputAt = session->_pendingLastByteOutputAt = now;  // the bogged-session-clock starts ticking when we first want to write...
                      if (session->_outputStallLimit != MUSCLE_TIME_NEVER) nextPulseAt = muscleMin(nextPulseAt, session->_pendingLastByteOutputAt+session->_outputStallLimit);
                   }

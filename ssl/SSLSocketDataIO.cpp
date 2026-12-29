@@ -290,6 +290,7 @@ io_status_t SSLSocketDataIO :: Read(void * buffer, uint32 size)
    _forceReadReadyFlag = false;
 
    if (_ssl == NULL) return B_BAD_OBJECT;
+   if (size == 0) return (int32)0;  // SSL_read() doesn't like a zero buffer-size, but the DataIO API supports it
 
    ERR_clear_error();  // so that any previously gathered errors won't be carried over to this SSL_read() call.
    const int32 bytes = SSL_read(_ssl, buffer, size);
@@ -392,12 +393,12 @@ const ConstSocketRef & SSLSocketDataIO :: GetWriteSelectSocket() const
 
 bool SSLSocketDataIO :: WantsOnReadReadyCallback() const
 {
-   return ((_sslState & (SSL_STATE_READ_WANTS_READABLE_SOCKET | SSL_STATE_WRITE_WANTS_READABLE_SOCKET)) != 0);
+   return ((_sslState & (SSL_STATE_WRITE_WANTS_READABLE_SOCKET)) != 0);
 }
 
-bool SSLSocketDataIO :: WantsOnWriteReadyCallback() const
+bool SSLSocketDataIO :: CanRead() const
 {
-   return ((_sslState & (SSL_STATE_READ_WANTS_WRITEABLE_SOCKET | SSL_STATE_WRITE_WANTS_WRITEABLE_SOCKET)) != 0);
+   return ((_forceReadReadyFlag)||((_sslState & SSL_STATE_READ_WANTS_WRITEABLE_SOCKET) == 0));  // if SSL_read() is waiting for the socket to become readable, then we won't be doing any reads until that happens
 }
 
 void SSLSocketDataIO :: OnReadReady()
@@ -407,6 +408,16 @@ void SSLSocketDataIO :: OnReadReady()
       // so that DoOutput() (and therefore SSL_write()) will be called again, even if the TCP socket's not currently writable
       _forceWriteReadyFlag = true;
    }
+}
+
+bool SSLSocketDataIO :: WantsOnWriteReadyCallback() const
+{
+   return ((_sslState & (SSL_STATE_READ_WANTS_WRITEABLE_SOCKET)) != 0);
+}
+
+bool SSLSocketDataIO :: CanWrite() const
+{
+   return ((_forceWriteReadyFlag)||((_sslState & SSL_STATE_WRITE_WANTS_READABLE_SOCKET) == 0));  // if SSL_write() is waiting for the socket to become readable, then we won't be doing any writes until that happens
 }
 
 void SSLSocketDataIO :: OnWriteReady()

@@ -41,9 +41,11 @@ public:
 
    MUSCLE_NODISCARD virtual bool WantsOnReadReadyCallback() const {return _childIO() ? _childIO()->WantsOnReadReadyCallback() : false;}
    virtual void OnReadReady() {if (_childIO()) _childIO()->OnReadReady();}
+   MUSCLE_NODISCARD virtual bool CanRead() const {return _childIO() ? _childIO()->CanRead() : false;}
 
    MUSCLE_NODISCARD virtual bool WantsOnWriteReadyCallback() const {return _childIO() ? _childIO()->WantsOnWriteReadyCallback() : false;}
    virtual void OnWriteReady() {if (_childIO()) _childIO()->OnWriteReady();}
+   MUSCLE_NODISCARD virtual bool CanWrite() const {return _childIO() ? _childIO()->CanWrite() : false;}
 
    virtual status_t Seek(int64 offset, int whence) {return _seekableChildIO ? _seekableChildIO->Seek(offset, whence) : B_BAD_OBJECT;}
    MUSCLE_NODISCARD virtual int64 GetPosition() const {return _seekableChildIO ? _seekableChildIO->GetPosition() : -1;}

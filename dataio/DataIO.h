@@ -106,6 +106,22 @@ public:
    MUSCLE_NODISCARD virtual bool WantsOnWriteReadyCallback() const {return false;}
 
    /**
+    * If your DataIO subclass is temporarily unable to read for some reason, it can override
+    * this method to return false, and the ReflectServer event loop won't bother to wake up and
+    * call DoInput() when its socket is ready-for-read, since it won't be able to anyway.
+    * Default implementation just always returns true.
+    */
+   MUSCLE_NODISCARD virtual bool CanRead() const {return true;}
+
+   /**
+    * If your DataIO subclass is temporarily unable to write for some reason, it can override
+    * this method to return false, and the ReflectServer event loop won't bother to wake up and
+    * call DoOutput() when its socket is ready-for-write, since it won't be able to anyway.
+    * Default implementation just always returns true.
+    */
+   MUSCLE_NODISCARD virtual bool CanWrite() const {return true;}
+
+   /**
     * Called when our socket is ready-for-read, if WantsOnReadReadyCallback() returned
     * true in the most recent iteration of the event loop.
     * Default implementation is a no-op.

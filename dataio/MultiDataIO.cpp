@@ -107,6 +107,18 @@ bool MultiDataIO :: WantsOnWriteReadyCallback() const
    return false;
 }
 
+bool MultiDataIO :: CanRead() const
+{
+   for (int32 i=_childIOs.GetLastValidIndex(); i>=0; i--) if (_childIOs[i]()->CanRead()) return true;
+   return false;
+}
+
+bool MultiDataIO :: CanWrite() const
+{
+   for (int32 i=_childIOs.GetLastValidIndex(); i>=0; i--) if (_childIOs[i]()->CanWrite()) return true;
+   return false;
+}
+
 status_t MultiDataIO :: SeekAll(uint32 first, int64 offset, int whence)
 {
    status_t ret;

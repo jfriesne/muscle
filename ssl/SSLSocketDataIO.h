@@ -115,6 +115,8 @@ public:
    virtual void Shutdown();
    MUSCLE_NODISCARD virtual bool WantsOnReadReadyCallback() const;
    MUSCLE_NODISCARD virtual bool WantsOnWriteReadyCallback() const;
+   MUSCLE_NODISCARD virtual bool CanRead() const;
+   MUSCLE_NODISCARD virtual bool CanWrite() const;
    virtual void OnReadReady();
    virtual void OnWriteReady();
 
