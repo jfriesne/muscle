@@ -61,6 +61,8 @@ key:  - new feature
      size of 0, rather than erroring out.
    * Using SSLSocketDataIO for I/O could cause ReflectServer's event loop
      to spin under certain conditions.  Fixed.
+   * Updated MakeRegexCaseInsensitive() to handle character-ranges,
+     named-character-classes, and brackets more usefully.
 
 9.94 - Released 10/22/2026
    - Moved the SSL-specific classes out of dataio and iogateway and into

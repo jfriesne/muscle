@@ -254,6 +254,8 @@ MUSCLE_NODISCARD bool IsRegexToken(char c, bool isFirstCharInString);
  *  eg Hello -> [Hh][Ee][Ll][Ll][Oo]
  *  @param str a string to check for letters, and possibly modify to make case-insensitive
  *  @return true iff anything was changed, false if no changes were necessary.
+ *  @note Character-ranges (e.g. [a-z]) are supported only between letters (e.g. 0-f won't get converted properly).
+ *  @note Reverse-character-ranges (e.g. [z-a]) will be swapped (e.g. into [a-zA-Z])
  */
 bool MakeRegexCaseInsensitive(String & str);
 

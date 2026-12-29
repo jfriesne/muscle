@@ -329,29 +329,78 @@ bool CanWildcardStringMatchMultipleValues(const char * str, bool * optRetOnlySpe
 
 bool MakeRegexCaseInsensitive(String & str)
 {
-   TCHECKPOINT;
-
-   bool changed = false;
+   bool inNamedClass = false;
+   bool inBrackets   = false;
+   char prevChar     = '\0';
    String ret;
    for (uint32 i=0; i<str.Length(); i++)
    {
-     const char next = str[i];
-     if ((next >= 'A')&&(next <= 'Z'))
-     {
-        char buf[5];
-        muscleSprintf(buf, "[%c%c]", next, next+('a'-'A'));
-        ret += buf;
-        changed = true;
-     }
-     else if ((next >= 'a')&&(next <= 'z'))
-     {
-        char buf[5];
-        muscleSprintf(buf, "[%c%c]", next, next+('A'-'a'));
-        ret += buf;
-        changed = true;
-     }
-     else ret += next;
+      char c = str[i];
+      if ((inBrackets == false)&&(prevChar == '\\')) ret += c;
+      else
+      {
+         if ((inNamedClass == false)&&(muscleIsAlpha(c)))
+         {
+            if (inBrackets)
+            {
+               if (((i+2)<str.Length())&&(str[i+1] == '-')&&(muscleIsAlpha(str[i+2])))
+               {
+                  const char d = str[i+2];
+                  char buf[9];
+
+                  char lc = muscleToLower(c);
+                  char ld = muscleToLower(d);
+                  char uc = muscleToUpper(c);
+                  char ud = muscleToUpper(d);
+                  if (ld < lc) muscleSwap(lc, ld);
+                  if (ud < uc) muscleSwap(uc, ud);
+                  muscleSprintf(buf, "%c-%c%c-%c", lc, ld, uc, ud);
+
+                  ret += buf;
+                  i   += 2;       // skip past the first letter and the dash
+                  c    = str[i];  // so that (prevChar) will be set correctly, below
+               }
+               else
+               {
+                  char buf[5];
+                  muscleSprintf(buf, "%c%c", muscleToLower(c), muscleToUpper(c));
+                  ret += buf;
+               }
+            }
+            else
+            {
+               char buf[5];
+               muscleSprintf(buf, "[%c%c]", muscleToLower(c), muscleToUpper(c));
+               ret += buf;
+            }
+         }
+         else
+         {
+            switch(c)
+            {
+               case '[':
+                  if ((inBrackets)&&((i+1)<str.Length())&&(str[i+1] == ':')) inNamedClass = true;
+                  inBrackets = true;
+               break;
+
+               case ']':
+                  if (inNamedClass) inNamedClass = false;
+                               else   inBrackets = false;
+               break;
+
+               default:
+                  // empty
+               break;
+            }
+
+            ret += c;
+         }
+      }
+
+      prevChar = ((c == '\\')&&(prevChar == '\\')) ? '\0' : c;
    }
+
+   const bool changed = (ret != str);
    if (changed) str = std_move_if_available(ret);
    return changed;
 }
