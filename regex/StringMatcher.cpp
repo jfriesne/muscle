@@ -348,10 +348,10 @@ bool MakeRegexCaseInsensitive(String & str)
                   const char d = str[i+2];
                   char buf[9];
 
-                  char lc = muscleToLower(c);
-                  char ld = muscleToLower(d);
-                  char uc = muscleToUpper(c);
-                  char ud = muscleToUpper(d);
+                  char lc = (char) muscleToLower(c);
+                  char ld = (char) muscleToLower(d);
+                  char uc = (char) muscleToUpper(c);
+                  char ud = (char) muscleToUpper(d);
                   if (ld < lc) muscleSwap(lc, ld);
                   if (ud < uc) muscleSwap(uc, ud);
                   muscleSprintf(buf, "%c-%c%c-%c", lc, ld, uc, ud);
