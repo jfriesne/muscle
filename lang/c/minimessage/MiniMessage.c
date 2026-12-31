@@ -1025,9 +1025,11 @@ static c_status_t MMUnflattenMessageAux(MMessage * msg, const void * inBuf, uint
    return CB_NO_ERROR;
 }
 
+static const uint32 MAX_MESSAGE_NESTING_DEPTH = 175;  // matches the value in Message.cpp
+
 c_status_t MMUnflattenMessage(MMessage * msg, const void * inBuf, uint32 inputBufferBytes)
 {
-   return MMUnflattenMessageAux(msg, inBuf, inputBufferBytes, 1000);
+   return MMUnflattenMessageAux(msg, inBuf, inputBufferBytes, MAX_MESSAGE_NESTING_DEPTH+1);  // +1 for the root-level, to make us match the C++ implementation's behavior exactly
 }
 
 c_status_t MMMoveField(MMessage * sourceMsg, const char * fieldName, MMessage * destMsg)

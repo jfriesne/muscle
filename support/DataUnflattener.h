@@ -21,13 +21,13 @@ template<class EndianConverter, class SizeChecker=RealSizeChecker> class MUSCLE_
 {
 public:
    /** Default constructor.  Create an invalid object.  Call SetBuffer() before using */
-   MUSCLE_CONSTEXPR_17 DataUnflattenerHelper() : _endianConverter(), _sizeChecker() {Reset();}
+   MUSCLE_CONSTEXPR_17 DataUnflattenerHelper() : _endianConverter(), _sizeChecker(), _unflattenRecurseCounter(0) {Reset();}
 
    /** Constructs a DataUnflattener that will read up to the specified number of bytes
      * @param readFrom The buffer to read bytes from.  Caller must guarantee that this pointer remains valid when any methods on this class are called.
      * @param maxBytes The maximum number of bytes that we are allowed to read.  Pass in MUSCLE_NO_LIMIT if you don't want to enforce any maximum.
      */
-   DataUnflattenerHelper(const uint8 * readFrom, uint32 maxBytes) : _endianConverter(), _sizeChecker() {SetBuffer(readFrom, maxBytes);}
+   DataUnflattenerHelper(const uint8 * readFrom, uint32 maxBytes) : _endianConverter(), _sizeChecker(), _unflattenRecurseCounter(0) {SetBuffer(readFrom, maxBytes);}
 
    /** Same as above, except instead of taking a raw pointer as a target, we take a reference to a ByteBuffer object.
      * @param readFrom Reference to a ByteBuffer that we should read data out of.  A pointer to this ByteBuffer's data will be retained for use in future Read*() method-calls.
@@ -36,7 +36,7 @@ public:
      *                 the number of bytes that are available there.  Defaults to MUSCLE_NO_LIMIT (i.e. to use all of the bytes it can)
      * @param startOffset byte-offset indicating where in (readFrom)'s buffer to start reading at.  Defaults to 0.
      */
-   DataUnflattenerHelper(const ByteBuffer & readFrom, uint32 maxBytes = MUSCLE_NO_LIMIT, uint32 startOffset = 0) : _endianConverter(), _sizeChecker() {SetBuffer(readFrom, maxBytes, startOffset);}
+   DataUnflattenerHelper(const ByteBuffer & readFrom, uint32 maxBytes = MUSCLE_NO_LIMIT, uint32 startOffset = 0) : _endianConverter(), _sizeChecker(), _unflattenRecurseCounter(0) {SetBuffer(readFrom, maxBytes, startOffset);}
 
    /** Same as above, except instead of taking a raw pointer as a target, we take a reference to a ByteBufferRef.
      * @param readFrom Reference to a ByteBuffer that we should read data out of.  A pointer to this ByteBuffer's data will be retained for use in future Read*() method-calls.
@@ -45,7 +45,7 @@ public:
      *                 the number of bytes that are available there.  Defaults to MUSCLE_NO_LIMIT (i.e. to use all of the bytes it can)
      * @param startOffset byte-offset indicating where in (readFrom)'s buffer to start reading at.  Defaults to 0.
      */
-   DataUnflattenerHelper(const ConstRef<ByteBuffer> & readFrom, uint32 maxBytes = MUSCLE_NO_LIMIT, uint32 startOffset = 0) : _endianConverter(), _sizeChecker() {SetBuffer(readFrom, maxBytes, startOffset);}
+   DataUnflattenerHelper(const ConstRef<ByteBuffer> & readFrom, uint32 maxBytes = MUSCLE_NO_LIMIT, uint32 startOffset = 0) : _endianConverter(), _sizeChecker(), _unflattenRecurseCounter(0) {SetBuffer(readFrom, maxBytes, startOffset);}
 
    /** Resets us to our just-default-constructed state, with a NULL array-pointer and a zero byte-count */
    void Reset() {SetBuffer(NULL, 0);}
@@ -183,7 +183,7 @@ public:
    template<typename T> status_t ReadFlat(T & retVal, uint32 maxNumBytes = MUSCLE_NO_LIMIT)
    {
       DataUnflattenerHelper unflat(_readFrom, muscleMin(maxNumBytes, GetNumBytesAvailable()));
-      const status_t ret = retVal.Unflatten(unflat);
+      const status_t ret = UnflattenAux(unflat, retVal);
       if (ret.IsError()) return FlagError(ret);
       (void) Advance(unflat.GetNumBytesRead());
       return B_NO_ERROR;
@@ -237,7 +237,7 @@ public:
          for (uint32 i=0; i<numVals; i++)
          {
             DataUnflattenerHelper unflat(_readFrom, flatSize);
-            const status_t ret = retVals[i].Unflatten(unflat);
+            const status_t ret = UnflattenAux(unflat, retVals[i]);
             if (ret.IsError()) return FlagError(ret);
             if (unflat.GetNumBytesRead() != flatSize) LogTime(MUSCLE_LOG_WARNING, "Unflatten() didn't read the expected number of bytes!  flatSize was " UINT32_FORMAT_SPEC " but Unflatten() read " UINT32_FORMAT_SPEC " bytes\n", flatSize, unflat.GetNumBytesRead());
             (void) Advance(flatSize);
@@ -248,7 +248,7 @@ public:
          for (uint32 i=0; i<numVals; i++)
          {
             DataUnflattenerHelper unflat(_readFrom, GetNumBytesAvailable());
-            const status_t ret = retVals[i].Unflatten(unflat);
+            const status_t ret = UnflattenAux(unflat, retVals[i]);
             if (ret.IsError()) return FlagError(ret);
             (void) Advance(unflat.GetNumBytesRead());
          }
@@ -266,7 +266,7 @@ public:
          MRETURN_ON_ERROR(SizeCheck(payloadSize));
 
          DataUnflattenerHelper unflat(_readFrom, payloadSize);
-         const status_t ret = retVals[i].Unflatten(unflat);
+         const status_t ret = UnflattenAux(unflat, retVals[i]);
          MRETURN_ON_ERROR(Advance(payloadSize));  // note that we always advance by the stated payload size, not by (retVal.FlattenedSize())
          if (ret.IsError()) return FlagError(ret);
       }
@@ -347,7 +347,15 @@ public:
      */
    void SetMaxNumBytes(uint32 max) {_maxBytes = max;}
 
+   /** When called from within in an Unflatten() method, returns the number of times the
+     * unflattening has recursed.  Otherwise returns zero.
+     * @note this method can be useful if you want to make sure your recursions can't get too deep and blow the stack.
+     */
+   uint32 GetUnflattenRecursionCount() const {return _unflattenRecurseCounter;}
+
 private:
+   template<class DataUnflattenerType> friend class DataUnflattenerRecursionCountIncrementer;
+
    const EndianConverter _endianConverter;
    const SizeChecker _sizeChecker;
 
@@ -355,10 +363,21 @@ private:
    status_t Advance(  uint32 numBytes) {_readFrom += numBytes; return B_NO_ERROR;}
    status_t FlagError(status_t ret)    {_status |= ret; return ret;}
 
+   template <typename T> status_t UnflattenAux(DataUnflattenerHelper & unflat, T & item)
+   {
+      const uint32 origCount          = unflat._unflattenRecurseCounter;
+      unflat._unflattenRecurseCounter = muscleMax(origCount, _unflattenRecurseCounter)+1;
+      const status_t ret              = item.Unflatten(unflat);
+      unflat._unflattenRecurseCounter = origCount;  // semi-paranoia
+      return ret;
+   }
+
    const uint8 * _readFrom;     // pointer to our input buffer
    const uint8 * _origReadFrom; // the pointer the user passed in
    uint32 _maxBytes;            // the byte-count the user passed in (may be MUSCLE_NO_LIMIT if no limit was defined)
    status_t _status;            // cache any errors found so far
+
+   uint32 _unflattenRecurseCounter;
 };
 
 typedef DataUnflattenerHelper<LittleEndianConverter>  LittleEndianDataUnflattener;  /**< this unflattener-type unflattens from little-endian-format data */
@@ -390,6 +409,19 @@ public:
 private:
    DataUnflattenerType & _unflat;
    const uint32 _oldMaxBytes;
+};
+
+/** This is an RAII-type class for temporary increasing the recursion-count of a DataUnflattener.
+  * @tparam DataUnflattenerType the type of DataUnflattener to temporarily increase the recursion-count of
+  */
+template<class DataUnflattenerType> class DataUnflattenerRecursionCountIncrementer MUSCLE_FINAL_CLASS
+{
+public:
+   DataUnflattenerRecursionCountIncrementer(DataUnflattenerType & unflat) : _unflat(unflat) {_unflat._unflattenRecurseCounter++;}
+   ~DataUnflattenerRecursionCountIncrementer() {_unflat._unflattenRecurseCounter--;}
+
+private:
+   DataUnflattenerType & _unflat;
 };
 
 } // end namespace muscle

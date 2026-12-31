@@ -19,6 +19,9 @@ key:  - new feature
      larger than that size.
    - Added CanRead() and CanWrite() virtual methods to the DataIO class
      (so SSLSocketDataIO can more efficiently handle OpenSSL's I/O semantics)
+   - Added a GetUnflattenRecursionCount() method to the DataUnflattener class.
+   - Message::Unflatten() now guards against a stack overflow due to overly-deep
+     Message nesting in the received flattened-Message buffer.
    o Calling Message::FindFlat(someByteBufferRef) now successfully populates the
      ByteBufferRef with the held FlatCountable object's flattened bytes, instead
      of returning B_TYPE_MISMATCH.

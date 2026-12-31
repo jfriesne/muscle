@@ -821,6 +821,10 @@ static bool AreMessagePointersDeeplyEqual(const Message * myMsg, const Message *
    return myMsg ? (*myMsg == *hisMsg) : true;
 }
 
+// gotta draw the line somewhere, or we might blow our stack (175 fits even into a 256B stack, even in non-optimized debug builds)
+static const uint32 DELTA_PER_RECURSION       = 2;  // in this implementation, each recursion increases the recursion-count by 2
+static const uint32 MAX_MESSAGE_NESTING_DEPTH = (175*DELTA_PER_RECURSION);
+
 class MessageDataArray : public FlatCountableRefDataArray<MessageRef, B_MESSAGE_TYPE>
 {
 public:
@@ -831,6 +835,8 @@ public:
 
    virtual status_t TemplatedUnflatten(DataUnflattener & unflat)
    {
+      if (unflat.GetUnflattenRecursionCount() > MAX_MESSAGE_NESTING_DEPTH) return B_RESOURCE_LIMIT;
+
       Clear(false);
 
       while(unflat.GetNumBytesAvailable() > 0)
@@ -937,6 +943,8 @@ public:
 
    virtual status_t TemplatedUnflatten(DataUnflattener & unflat)
    {
+      if (unflat.GetUnflattenRecursionCount() > MAX_MESSAGE_NESTING_DEPTH) return B_RESOURCE_LIMIT;
+
       const uint32 numElements = unflat.ReadInt32();
       if (numElements > (unflat.GetNumBytesAvailable()/sizeof(uint32))) return B_BAD_DATA;  // avoid a potential massive memory allocation that can't possibly work anyway
 
@@ -2376,11 +2384,22 @@ status_t MessageField :: SingleUnflatten(DataUnflattener & unflat)
 
       case B_MESSAGE_TYPE:
       {
+         if (unflat.GetUnflattenRecursionCount() > MAX_MESSAGE_NESTING_DEPTH) return B_RESOURCE_LIMIT;
+
          // Note:  Message fields have no number-of-items field, for entirely historical reasons :(
          const uint32 msgSize = unflat.ReadInt32();
          if (msgSize != unflat.GetNumBytesAvailable()) return B_BAD_DATA;
 
-         MessageRef msgRef = GetMessageFromPool(unflat.GetCurrentReadPointer(), msgSize);
+         MessageRef msgRef = GetMessageFromPool();
+         MRETURN_ON_ERROR(msgRef);
+
+         {
+            // (recurseLimiter) is here solely to artificially increase (unflat)'s recursion-counter by one
+            // during the Unflatten() call, so that it limit-behavior will be consistent with the non-single-unflatten code path
+            const DataUnflattenerRecursionCountIncrementer<DataUnflattener> recurseLimiter(unflat);
+            MRETURN_ON_ERROR(msgRef()->Unflatten(unflat));
+         }
+
          MRETURN_ON_ERROR(unflat.SeekToEnd());
          MRETURN_ON_ERROR(SetInlineItemAsRefCountableRef(msgRef.GetRefCountableRef()));
       }
