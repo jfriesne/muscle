@@ -94,22 +94,31 @@ void SSLSocketDataIO :: Shutdown()
 status_t SSLSocketDataIO :: SetPrivateKey(const char * path)
 {
    if (_ssl == NULL) return B_BAD_OBJECT;
-   return (SSL_use_PrivateKey_file(_ssl, path, SSL_FILETYPE_PEM) == 1) ? B_NO_ERROR : B_FILE_NOT_FOUND;
+
+   FileDataIO fdio(muscleFopen(path, "rb"));
+   return fdio.GetFile() ? SetPrivateKey(GetByteBufferFromPool(fdio)) : B_FILE_NOT_FOUND;
 }
 
 status_t SSLSocketDataIO :: SetPrivateKey(const uint8 * bytes, uint32 numBytes)
 {
-   if (_ssl == NULL) return B_BAD_OBJECT;
+   return _ssl ? SetPrivateKey(GetByteBufferFromPool(numBytes, bytes)) : B_BAD_OBJECT;
+}
+
+status_t SSLSocketDataIO :: SetPrivateKey(const ConstByteBufferRef & buf)
+{
+   if (_ssl  == NULL) return B_BAD_OBJECT;
+   if (buf() == NULL) return B_BAD_ARGUMENT;
+   if (buf()->GetNumBytes() == 0) return B_BAD_DATA;  // otherwise BIO_new_mem_buf() will return NULL and we'll false report B_OUT_OF_MEMORY instead
 
    status_t ret;
-
-   BIO * in = BIO_new_mem_buf((void *)bytes, numBytes);
+   BIO * in = BIO_new_mem_buf((void *) buf()->GetBuffer(), buf()->GetNumBytes());
    if (in)
    {
       EVP_PKEY * pkey = PEM_read_bio_PrivateKey(in, NULL, SSL_get_default_passwd_cb(_ssl), SSL_get_default_passwd_cb_userdata(_ssl));
       if (pkey)
       {
-         if (SSL_use_PrivateKey(_ssl, pkey) != 1) ret = B_SSL_ERROR;
+         if (SSL_use_PrivateKey(_ssl, pkey) == 1) _privateKey = buf;
+                                             else ret = B_SSL_ERROR;
          EVP_PKEY_free(pkey);
       }
       else ret = B_SSL_ERROR;
@@ -121,22 +130,12 @@ status_t SSLSocketDataIO :: SetPrivateKey(const uint8 * bytes, uint32 numBytes)
    return ret;
 }
 
-status_t SSLSocketDataIO :: SetPrivateKey(const ConstByteBufferRef & privateKeyFile)
-{
-   return privateKeyFile() ? SetPrivateKey(privateKeyFile()->GetBuffer(), privateKeyFile()->GetNumBytes()) : B_BAD_ARGUMENT;
-}
-
 status_t SSLSocketDataIO :: SetPublicKeyCertificate(const char * path)
 {
    if (_ssl == NULL) return B_BAD_OBJECT;
 
    FileDataIO fdio(muscleFopen(path, "rb"));
-   if (fdio.GetFile() == NULL) return B_FILE_NOT_FOUND;
-
-   ByteBufferRef buf = GetByteBufferFromPool((uint32)fdio.GetLength());
-   MRETURN_ON_ERROR(buf);
-   MRETURN_ON_ERROR(fdio.ReadFully(buf()->GetBuffer(), buf()->GetNumBytes()));
-   return SetPublicKeyCertificate(buf);
+   return fdio.GetFile() ? SetPublicKeyCertificate(GetByteBufferFromPool(fdio)) : B_FILE_NOT_FOUND;
 }
 
 status_t SSLSocketDataIO :: SetPublicKeyCertificate(const uint8 * bytes, uint32 numBytes)
@@ -148,6 +147,7 @@ status_t SSLSocketDataIO :: SetPublicKeyCertificate(const ConstByteBufferRef & b
 {
    if (_ssl  == NULL) return B_BAD_OBJECT;
    if (buf() == NULL) return B_BAD_ARGUMENT;
+   if (buf()->GetNumBytes() == 0) return B_BAD_DATA;  // otherwise BIO_new_mem_buf() will return NULL and we'll false report B_OUT_OF_MEMORY instead
 
    status_t ret;
 
@@ -445,6 +445,20 @@ void SSLSocketDataIO :: CheckForFatalError(int err)
          // empty
       break;
    }
+}
+
+status_t SSLSocketDataIO :: CopyCredentialsFrom(const SSLSocketDataIO & oldIO)
+{
+   if (&oldIO == this) return B_NO_ERROR;  // nothing to be copied from ourself!
+
+   if (oldIO.GetPublicKeyCertificate()()) MRETURN_ON_ERROR(SetPublicKeyCertificate(oldIO.GetPublicKeyCertificate()));
+   if (oldIO.GetPrivateKey()())           MRETURN_ON_ERROR(SetPrivateKey(oldIO.GetPrivateKey()));
+
+   const String & user = oldIO.GetPreSharedKeyUserName();
+   const String & pwd  = oldIO.GetPreSharedKeyPassword();
+   if ((user.HasChars())||(pwd.HasChars())) SetPreSharedKeyLoginInfo(user, pwd);
+
+   return B_NO_ERROR;
 }
 
 } // end namespace muscle

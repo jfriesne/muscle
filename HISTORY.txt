@@ -22,6 +22,8 @@ key:  - new feature
    - Added a GetUnflattenRecursionCount() method to the DataUnflattener class.
    - Message::Unflatten() now guards against a stack overflow due to overly-deep
      Message nesting in the received flattened-Message buffer.
+   - Added a CopyCredentialsFrom() convenience method to the SSLSocketDataIO class.
+   - Added a GetPrivateKey() accessor method to the SSLSocketDataIO class.
    o Calling Message::FindFlat(someByteBufferRef) now successfully populates the
      ByteBufferRef with the held FlatCountable object's flattened bytes, instead
      of returning B_TYPE_MISMATCH.
@@ -95,6 +97,12 @@ key:  - new feature
    * Fixed a math error in bit_chord._FlattenedSize().
    * Fixed a mach port leak and a potential deadlock in the macOS/iOS
      implementation of DetectNetworkConfigChangesSession.
+   * Fixed Message::TemplatedFlattenedSize() to handle a field-type mismatch
+     the same way that Message::TemplatedFlatten() handles it.
+   * AbstractReflectSession::Reconnect() now correctly propagates private-key
+     and pre-shared-key login credentials to the new session.
+   * Added PODHashFunctor specializations for float and double types,
+     that know to hash -0.0f and +0.0f to the same value.
 
 9.94 - Released 10/22/2026
    - Moved the SSL-specific classes out of dataio and iogateway and into

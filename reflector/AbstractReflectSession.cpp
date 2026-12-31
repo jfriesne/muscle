@@ -133,7 +133,7 @@ Reconnect()
    TCHECKPOINT;
 
 #ifdef MUSCLE_ENABLE_SSL
-   ConstByteBufferRef publicKey;  // If it's an SSL connection we'll grab its key into here so we can reuse it
+   SSLSocketDataIORef oldSSLDataIORef;
 #endif
 
    MASSERT(IsAttachedToServer(), "Can not call Reconnect() while not attached to the server");
@@ -141,7 +141,7 @@ Reconnect()
    {
 #ifdef MUSCLE_ENABLE_SSL
       SSLSocketDataIO * sdio = dynamic_cast<SSLSocketDataIO *>(_gateway()->GetDataIO()());
-      if (sdio) publicKey = sdio->GetPublicKeyCertificate();
+      if (sdio) oldSSLDataIORef.SetRef(sdio);
 #endif
       _gateway()->SetDataIO(DataIORef());  // get rid of any existing socket first
       _gateway()->Reset();                 // set gateway back to its virgin state
@@ -174,12 +174,13 @@ Reconnect()
    }
 
 #ifdef MUSCLE_ENABLE_SSL
-   // auto-wrap the user's gateway and socket in the necessary SSL adapters!
-   if ((publicKey())&&(optSock())&&(dynamic_cast<TCPSocketDataIO *>(io()) != NULL))
+   // auto-wrap the user's DataIO in a new SSL adapter, if necessary
+   if ((oldSSLDataIORef())&&(optSock())&&(dynamic_cast<TCPSocketDataIO *>(io()) != NULL))
    {
-      SSLSocketDataIORef ssioRef(new SSLSocketDataIO(optSock, false, false));
-      MRETURN_ON_ERROR(ssioRef()->SetPublicKeyCertificate(publicKey));
-      io = ssioRef;
+      SSLSocketDataIORef newSSLDataIORef(new SSLSocketDataIO(optSock, false, false));
+      MRETURN_ON_ERROR(newSSLDataIORef()->CopyCredentialsFrom(*oldSSLDataIORef()));
+      oldSSLDataIORef.Reset();
+      io = newSSLDataIORef;
    }
 #endif
 

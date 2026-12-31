@@ -2217,7 +2217,11 @@ uint32 Message :: TemplatedFlattenedSize(const Message & templateMsg) const
    for (ConstHashtableIterator<String, MessageField> iter(templateMsg._entries, HTIT_FLAG_NOREGISTER); iter.HasData(); iter++)
    {
       const MessageField & mf = iter.GetValue();
-      if (mf.IsFlattenable()) numBytes += mf.TemplatedFlattenedSize(_entries.Get(iter.GetKey()));
+      if (mf.IsFlattenable())
+      {
+         const MessageField * payloadField = _entries.Get(iter.GetKey());
+         numBytes += mf.TemplatedFlattenedSize(((payloadField)&&(payloadField->TypeCode() == mf.TypeCode())) ? payloadField : NULL);
+      }
    }
    return numBytes;
 }
@@ -2234,7 +2238,7 @@ void Message :: TemplatedFlatten(const Message & templateMsg, DataFlattener flat
       if (mf.IsFlattenable())
       {
          const MessageField * payloadField = _entries.Get(iter.GetKey());
-         mf.TemplatedFlatten(((payloadField)&&(payloadField->TypeCode() == mf.TypeCode())) ? payloadField : NULL, outPtr);  // mf.TemplatedFlatten() increased (outPtr) on each call
+         mf.TemplatedFlatten(((payloadField)&&(payloadField->TypeCode() == mf.TypeCode())) ? payloadField : NULL, outPtr);  // mf.TemplatedFlatten() increases (outPtr) on each call
       }
    }
 

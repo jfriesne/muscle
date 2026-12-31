@@ -1446,7 +1446,12 @@ ReorderDataCallback(DataNode & node, void * userData)
    if (indexNode)
    {
       DataNodeRef childNodeRef;
-      if (indexNode->GetChild(node.GetNodeName(), childNodeRef).IsOK()) (void) indexNode->ReorderChild(childNodeRef, *static_cast<const String *>(userData), this);
+      if ((indexNode->GetChild(node.GetNodeName(), childNodeRef).IsOK())
+        &&(indexNode->ReorderChild(childNodeRef, *static_cast<const String *>(userData), this).IsOK())
+        &&(indexNode->GetIndex() != NULL))
+      {
+         _indexingPresent = true;
+      }
    }
    return node.GetDepth();
 }

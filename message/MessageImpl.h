@@ -169,7 +169,17 @@ public:
    // Flattenable Pseudo-Interface
    MUSCLE_NODISCARD uint32 TypeCode() const {return _typeCode;}
    MUSCLE_NODISCARD uint32 FlattenedSize() const {return TemplatedFlattenedSize(MUSCLE_NO_LIMIT);}
-   MUSCLE_NODISCARD uint32 TemplatedFlattenedSize(uint32 maxItemsToFlatten) const {return (HasArray() ? GetArray()->TemplatedFlattenedSize(maxItemsToFlatten) : ((maxItemsToFlatten>0) ? SingleFlattenedSize() : 0));}
+
+   MUSCLE_NODISCARD uint32 TemplatedFlattenedSize(uint32 maxItemsToFlatten) const
+   {
+      switch(_state)
+      {
+         case FIELD_STATE_ARRAY:  return GetArray()->TemplatedFlattenedSize(maxItemsToFlatten);
+         case FIELD_STATE_INLINE: return (maxItemsToFlatten>0) ? SingleFlattenedSize() : 0;
+         default:                 return 0;
+      }
+   }
+
    void Flatten(DataFlattener flat) const {TemplatedFlatten(flat, MUSCLE_NO_LIMIT);}
    status_t Unflatten(DataUnflattener & unflat);
 

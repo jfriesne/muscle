@@ -2055,7 +2055,7 @@ MUSCLE_NODISCARD uint64 CalculateHashCode64(const void * key, size_t numBytes, u
 /** This is a convenience function that will read through the passed-in byte
   * buffer and create a 32-bit checksum corresponding to its contents.
   * Note:  As of MUSCLE 5.22, this function is merely a synonym for CalculateHashCode().
-  * @param buffer Pointer to the data to creat a checksum for.
+  * @param buffer Pointer to the data to create a checksum for.
   * @param numBytes Number of bytes that (buffer) points to.
   * @returns A 32-bit number based on the contents of the buffer.
   */
@@ -2181,6 +2181,24 @@ public:
       return CalculateHashCode(&x, sizeof(x));
    }
    MUSCLE_NODISCARD bool AreKeysEqual(const KeyType & k1, const KeyType & k2) const {return (k1==k2);}
+};
+
+/** This specialization is necessary because otherwise -0.0f would hash differently from +0.0f even though +0.0f==-0.0f */
+template <> class PODHashFunctor<float>
+{
+public:
+   // Note that the separate zero-constant is here so that this code can hash correctly even when compiled with -ffast-math
+   MUSCLE_NODISCARD uint32 operator()(const float & x) const {const float zero = 0.0f; return CalculateHashCode((x==0.0f)?&zero:&x, sizeof(x));}
+   MUSCLE_NODISCARD bool AreKeysEqual(const float & k1, const float & k2) const {return (k1==k2);}
+};
+
+/** This specialization is necessary because otherwise -0.0 would hash differently from +0.0 even though +0.0==-0.0 */
+template <> class PODHashFunctor<double>
+{
+public:
+   // Note that the separate zero-constant is here so that this code can hash correctly even when compiled with -ffast-math
+   MUSCLE_NODISCARD uint32 operator()(const double & x) const {const double zero = 0.0; return CalculateHashCode((x==0.0)?&zero:&x, sizeof(x));}
+   MUSCLE_NODISCARD bool AreKeysEqual(const double & k1, const double & k2) const {return (k1==k2);}
 };
 
 /** This hashing functor type calls HashCode() on the supplied object to retrieve the hash code.
@@ -2361,6 +2379,12 @@ template<typename T, size_t size1, size_t size2, size_t size3> MUSCLE_NODISCARD 
   * @returns a hash code.
   */
 template<typename T> MUSCLE_NODISCARD inline uint64 CalculateHashCode64(const T & val) {return CalculateHashCode64(&val, sizeof(val));}
+
+/** Specialization of CalculateHashCode64() that handles hashing of 0.0f correctly (even when -ffast-math is enabled) */
+template<> MUSCLE_NODISCARD inline uint64 CalculateHashCode64<float>(const float & val) {const float zero = 0.0f; return CalculateHashCode64((val == 0.0f) ? &zero : &val, sizeof(val));}
+
+/** Specialization of CalculateHashCode64() that handles hashing of 0.0 correctly (even when -ffast-math is enabled) */
+template<> MUSCLE_NODISCARD inline uint64 CalculateHashCode64<double>(const double & val) {const double zero = 0.0; return CalculateHashCode64((val == 0.0) ? &zero : &val, sizeof(val));}
 
 /** Convenience method:  Checks if summing two unsigned values will overflow.
   * @param v1 the first value to add

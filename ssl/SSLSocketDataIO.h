@@ -56,7 +56,7 @@ public:
      */
    status_t SetPublicKeyCertificate(const ConstByteBufferRef & publicKeyFile);
 
-   /** Contents of our current public key file */
+   /** Returns the contents of our current public key certificate, or a NULL ref if we don't have one. */
    const ConstByteBufferRef & GetPublicKeyCertificate() const {return _publicKey;}
 
    /** Adds a private key to use for this session.
@@ -82,10 +82,13 @@ public:
    status_t SetPrivateKey(const uint8 * bytes, uint32 numBytes);
 
    /** Same as above, except instead of reading from a raw array we read from a ConstByteBufferRef.
-     * @param privateKeyFile The bytes to read from.
+     * @param privateKeyFile The bytes to read from.  We will retain a reference to this buffer.
      * @returns B_NO_ERROR on success, or an error code on failure.
      */
    status_t SetPrivateKey(const ConstByteBufferRef & privateKeyFile);
+
+   /** Returns the contents of our current private key, or a NULL ref if we don't have one. */
+   const ConstByteBufferRef & GetPrivateKey() const {return _privateKey;}
 
    /** Call this to set up this session to use a Pre-Shared-Key authentication with
      * the specified username and password.
@@ -106,6 +109,12 @@ public:
 
    /** Returns true if an authentication failure was detected. */
    MUSCLE_NODISCARD bool DidAuthenticationFail() const {return _authenticationFailed;}
+
+   /** Convenience method:  Makes our SSL credentials be the same as the ones held by (oldIO)
+     * @param oldIO an SSLSocketDataIO whose credentials we should also use.
+     * @returns B_NO_ERROR on sucess, or some other value on failure.
+     */
+   status_t CopyCredentialsFrom(const SSLSocketDataIO & oldIO);
 
    // Our implementation of the DataIO API
    MUSCLE_NODISCARD virtual const ConstSocketRef & GetReadSelectSocket() const;
@@ -147,6 +156,7 @@ private:
    ConstSocketRef _alwaysReadWriteableSocket;  // this dummy socket will ALWAYS select as ready-for-read and ready-for-write!
 
    ConstByteBufferRef _publicKey;
+   ConstByteBufferRef _privateKey;
 
    String _pskUserName;
    String _pskPassword;
