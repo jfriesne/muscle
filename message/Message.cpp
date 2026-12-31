@@ -177,8 +177,7 @@ public:
 
    virtual status_t TemplatedUnflatten(DataUnflattener &)
    {
-      MCRASH("Message::TagDataArray:Unflatten()  This method should never be called!");
-      return B_UNIMPLEMENTED;  // just to keep the compiler happy
+      return B_UNIMPLEMENTED;  // Should never be called, but could be if someone hand-crafts a weird Message buffer
    }
 
    virtual uint32 TemplatedTypeCode() const {return B_TAG_TYPE;}
@@ -559,8 +558,7 @@ public:
 
    virtual status_t TemplatedUnflatten(DataUnflattener &)
    {
-      MCRASH("Message::PointerDataArray:Unflatten()  This method should never be called!");
-      return B_UNIMPLEMENTED;  // just to keep the compiler happy
+      return B_UNIMPLEMENTED;  // should never be called, but could be if someone hand-crafts a weird Message buffer
    }
 
    virtual AbstractDataArrayRef Clone() const;
@@ -940,6 +938,8 @@ public:
    virtual status_t TemplatedUnflatten(DataUnflattener & unflat)
    {
       const uint32 numElements = unflat.ReadInt32();
+      if (numElements > (unflat.GetNumBytesAvailable()/sizeof(uint32))) return B_BAD_DATA;  // avoid a potential massive memory allocation that can't possibly work anyway
+
       MRETURN_ON_ERROR(unflat.GetStatus());
 
       this->Clear(false);
@@ -3178,7 +3178,7 @@ status_t MessageField :: TemplatedUnflatten(Message & unflattenTo, const String 
             MessageRef subMsg = GetMessageFromPool();
             MRETURN_ON_ERROR(subMsg);
 
-            DataUnflattener tempUnflat(calcSizeUnflat.GetCurrentReadPointer(), itemSize);
+            DataUnflattener tempUnflat(calcSizeUnflat.GetCurrentReadPointer(), muscleMin(itemSize, calcSizeUnflat.GetNumBytesAvailable()));
             MRETURN_ON_ERROR(subMsg()->TemplatedUnflatten(*static_cast<const Message *>(GetItemAtAsRefCountableRef(i)()), tempUnflat));
             MRETURN_ON_ERROR(calcSizeUnflat.SeekRelative(itemSize));
             MRETURN_ON_ERROR(unflat.SeekRelative(itemSize));

@@ -13,7 +13,6 @@ MUSCLE_DIR  = ../../..
 
 DEFINES  += UNIFIED_DAEMON   # so we can have our own main() function, without clashing with the one inside muscled.cpp
 DEFINES  += MUSCLE_ENABLE_ZLIB_ENCODING
-DEFINES  += MUSCLE_SINGLE_THREAD_ONLY
 #DEFINES += MUSCLE_AVOID_IPV6
 unix:mac:QMAKE_CXXFLAGS += -std=c++11 -stdlib=libc++
 

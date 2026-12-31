@@ -115,17 +115,32 @@ static int muscledmainAux(int argc, char ** argv, void * cookie)
    }
 
    {
+      uint32 numParseErrors = 0;
+
       for (int32 i=0; (args.FindString("port", i, &value).IsOK()); i++)
       {
          const uint16 port = (uint16) atoi(value);
-         if (port > 0) (void) listenPorts.PutWithDefault(IPAddressAndPort(invalidIP, port));
+         if ((port > 0)&&(listenPorts.PutWithDefault(IPAddressAndPort(invalidIP, port)).IsError())) numParseErrors++;
       }
 
       for (int32 i=0; (args.FindString("listen", i, &value).IsOK()); i++)
       {
          const IPAddressAndPort iap(value, DEFAULT_MUSCLED_PORT, false);
-         if (iap.GetPort() > 0) (void) listenPorts.PutWithDefault(iap);
-                           else LogTime(MUSCLE_LOG_ERROR, "Unable to parse IP/port string [%s]\n", value);
+         if (iap.IsValid())
+         {
+            if (listenPorts.PutWithDefault(iap).IsError()) numParseErrors++;
+         }
+         else
+         {
+            LogTime(MUSCLE_LOG_ERROR, "Unable to parse IP/port string [%s]\n", value);
+            numParseErrors++;
+         }
+      }
+
+      if (numParseErrors > 0)
+      {
+         LogTime(MUSCLE_LOG_CRITICALERROR, "Errors detected parsing listen/port arguments, aborting\n");
+         return 10;
       }
    }
 

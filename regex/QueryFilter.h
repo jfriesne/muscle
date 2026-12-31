@@ -1052,8 +1052,14 @@ public:
      */
    StringQueryFilter(const String & fieldName, uint8 op, const String & value, uint32 index, const String & assumedValue) : ValueQueryFilter(fieldName, index), _value(value), _op(op), _assumeDefault(true), _default(assumedValue), _matcher(NULL) {/* empty */}
 
+   /** @copydoc DoxyTemplate::DoxyTemplate(const DoxyTemplate &) */
+   StringQueryFilter(const StringQueryFilter & rhs) : ValueQueryFilter(rhs), _value(rhs._value), _op(rhs._op), _assumeDefault(rhs._assumeDefault), _default(rhs._default), _matcher(NULL) {/* note that I deliberately don't copy _matcher */}
+
    /** Destructor */
    ~StringQueryFilter() {FreeMatcher();}
+
+   /** @copydoc DoxyTemplate::operator=(const DoxyTemplate &) */
+   StringQueryFilter & operator = (const StringQueryFilter & rhs);
 
    virtual status_t SaveToArchive(Message & archive) const;
    virtual status_t SetFromArchive(const Message & archive);

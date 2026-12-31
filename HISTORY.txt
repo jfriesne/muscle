@@ -5,6 +5,7 @@ key:  - new feature
       * bug fixed
       o other
 
+9.95 - 
    - ChildProcessDataIO::GetChildProcessExitCode()'s error-status now
      contains the process-killing signal's name even when core was dumped.
    - Added ParseMonthFromString(), GetMonthName(), ParseDayOfWeekFromString(),
@@ -34,6 +35,9 @@ key:  - new feature
      an int32, for better error-reporting.
    o Updated the example SSL certificate in the ssl folder to the currently
      recommended encoding (ec instead of 1024-bit RSA)
+   o Updated ConstRef::SetRef() so that it now references the new target
+     before unreferencing the old target, to avoid potential order-of-operations
+     problems (e.g. in linked lists)
    * Win32 implementation of ChildProcessDataIO didn't deliver the child
      process's last stdout bytes before indicating EOF from Read().  Fixed.
    * Tweaked Connect() and ConnectAsync() to handle non-canonical
@@ -63,6 +67,14 @@ key:  - new feature
      to spin under certain conditions.  Fixed.
    * Updated MakeRegexCaseInsensitive() to handle character-ranges,
      named-character-classes, and brackets more usefully.
+   * Fixed a bug in example_1_message_to_file.cpp that would cause it
+     to loop indefinitely.
+   * Fixed a bug where a JETTISONRESULTS Message could cause an infinite loop.
+   * Various fixes to make Message-Unflattening more robust when presented
+     with pathological inputs.
+   * Fixed a potential double-free in the StringQueryFilter class.
+   * Removed the templated pseudo-move-constructors and pseudo-move-operators
+     from the Hashtable class, since they wouldn't work correctly anyway.
 
 9.94 - Released 10/22/2026
    - Moved the SSL-specific classes out of dataio and iogateway and into

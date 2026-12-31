@@ -1996,11 +1996,6 @@ public:
    /** @copydoc DoxyTemplate::DoxyTemplate(DoxyTemplate &&) */
    Hashtable(Hashtable && rhs) MUSCLE_NOEXCEPT : HashtableMid<KeyType,ValueType,HashFunctorType,Hashtable<KeyType,ValueType,HashFunctorType> >(0) {this->SwapContents(rhs);}
 
-   /** Templated pseudo-move-constructor:  Allows us to be instantiated as a copy of a similar table with different functor types.
-     * @param rhs the table to steal the contents of, to make them our own
-     */
-   template<class RHSHashFunctorType, class RHSSubclassType> Hashtable(HashtableMid<KeyType,ValueType,RHSHashFunctorType,RHSSubclassType> && rhs) MUSCLE_NOEXCEPT : HashtableMid<KeyType,ValueType,HashFunctorType,Hashtable<KeyType,ValueType,HashFunctorType> >(0) {this->SwapContents(rhs);}
-
    /** @copydoc DoxyTemplate::operator=(DoxyTemplate &&) */
    Hashtable & operator=(Hashtable && rhs) MUSCLE_NOEXCEPT {this->SwapContents(rhs); return *this;}
 
@@ -2215,18 +2210,8 @@ public:
    /** @copydoc DoxyTemplate::DoxyTemplate(DoxyTemplate &&) */
    OrderedKeysHashtable(OrderedKeysHashtable && rhs) MUSCLE_NOEXCEPT : OrderedHashtableType(0, ByKeyEntryCompareFunctorType(_keyCompareFunctor), NULL), _keyCompareFunctor() {this->SwapContents(rhs);}
 
-   /** Templated pseudo-move-constructor:  Allows us to be instantiated as a copy of a similar table with different functor types.
-     * @param rhs the hash table that we are to steal the contents of, to make them our own
-     */
-   template<class RHSKeyCompareFunctorType, class RHSHashFunctorType> OrderedKeysHashtable(HashtableMid<KeyType,ValueType,RHSKeyCompareFunctorType,RHSHashFunctorType> && rhs) MUSCLE_NOEXCEPT : OrderedHashtableType(0, ByKeyEntryCompareFunctorType(_keyCompareFunctor), NULL), _keyCompareFunctor() {this->SwapContents(rhs);}
-
    /** @copydoc DoxyTemplate::operator=(DoxyTemplate &&) */
    OrderedKeysHashtable & operator=(OrderedKeysHashtable && rhs) MUSCLE_NOEXCEPT {this->SwapContents(rhs); return *this;}
-
-   /** Templated pseudo-move-assignment-operator:  Allows us to be set from similar table with different functor types.
-     * @param rhs the hash table that we are to steal the contents of, to make them our own
-     */
-   template<class RHSHashFunctorType, class RHSSubclassType> OrderedKeysHashtable & operator=(HashtableMid<KeyType,ValueType,RHSHashFunctorType,RHSSubclassType> && rhs) MUSCLE_NOEXCEPT {(void) this->SwapContents(rhs); return *this;}
 #endif
 
    typedef typename HashtableBase<KeyType,ValueType,HashFunctorType>::template ByKeyEntryCompareFunctor<KeyCompareFunctorType> ByKeyEntryCompareFunctorType;
@@ -2302,18 +2287,8 @@ public:
    /** @copydoc DoxyTemplate::DoxyTemplate(DoxyTemplate &&) */
    OrderedValuesHashtable(OrderedValuesHashtable && rhs) MUSCLE_NOEXCEPT : OrderedHashtableType(0, ByValueEntryCompareFunctorType(_valueCompareFunctor), NULL), _valueCompareFunctor() {this->SwapContents(rhs);}
 
-   /** Templated pseudo-move-constructor:  Allows us to be instantiated as a copy of a similar table with different functor types.
-     * @param rhs the hash table that we are to steal the contents of, to make them our own
-     */
-   template<class RHSValueCompareFunctorType, class RHSHashFunctorType> OrderedValuesHashtable(HashtableMid<KeyType,ValueType,RHSValueCompareFunctorType,RHSHashFunctorType> && rhs) MUSCLE_NOEXCEPT : OrderedHashtableType(0, ByValueEntryCompareFunctorType(_valueCompareFunctor), NULL), _valueCompareFunctor() {this->SwapContents(rhs);}
-
    /** @copydoc DoxyTemplate::operator=(DoxyTemplate &&) */
    OrderedValuesHashtable & operator=(OrderedValuesHashtable && rhs) MUSCLE_NOEXCEPT {this->SwapContents(rhs); return *this;}
-
-   /** Templated pseudo-move-assignment-operator:  Allows us to be set from similar table with different functor types.
-     * @param rhs the hash table that we are to steal the contents of, to make them our own
-     */
-   template<class RHSHashFunctorType, class RHSSubclassType> OrderedValuesHashtable & operator=(HashtableMid<KeyType,ValueType,RHSHashFunctorType,RHSSubclassType> && rhs) MUSCLE_NOEXCEPT {(void) this->SwapContents(rhs); return *this;}
 #endif
 
    typedef typename HashtableBase<KeyType,ValueType,HashFunctorType>::template ByValueEntryCompareFunctor<ValueCompareFunctorType> ByValueEntryCompareFunctorType;
@@ -2840,6 +2815,14 @@ HashtableBase<KeyType,ValueType,HashFunctorType>::EnsureTableAllocated()
 {
    if (this->_table == NULL)
    {
+      if (this->_tableSize == 0)
+      {
+         this->_tableSize = MUSCLE_HASHTABLE_DEFAULT_CAPACITY;
+#ifndef MUSCLE_HASHTABLE_EXCLUDE_TABLE_INDEX_TYPE_FIELD
+         this->_tableIndexType = this->ComputeTableIndexTypeForTableSize(this->_tableSize);
+#endif
+      }
+
       switch(this->GetTableIndexType())
       {
          case TABLE_INDEX_TYPE_UINT8:

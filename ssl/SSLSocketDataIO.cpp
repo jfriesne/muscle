@@ -337,6 +337,7 @@ io_status_t SSLSocketDataIO :: Write(const void * buffer, uint32 size)
    _forceWriteReadyFlag = false;
 
    if (_ssl == NULL) return B_BAD_OBJECT;
+   if (size == 0) return (int32)0;  // SSL_write() doesn't like a zero buffer-size, but the DataIO API supports it
 
    ERR_clear_error();  // so that any previously gathered errors won't be carried over to this SSL_write() call.
    const int32 bytes = SSL_write(_ssl, buffer, size);

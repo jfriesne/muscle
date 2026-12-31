@@ -178,7 +178,10 @@ static MMessageField * AllocMMessageField(const char * fieldName, uint32 numName
       if (WillUnsignedAddOverflow(allocSize, numNameBytes)) return NULL;
       allocSize += numNameBytes;
 
-      allocSize = WITH_ALIGNMENT_PADDING(allocSize);
+      const uint32 withPadding = WITH_ALIGNMENT_PADDING(allocSize);
+      if (withPadding < allocSize) return NULL;  // don't let it wrap the uint32!
+      allocSize = withPadding;
+
       MMessageField * ret = (MMessageField *) MMalloc(allocSize);
       if (ret)
       {
@@ -819,10 +822,12 @@ static MMessageField * ImportMMessageField(const char * fieldName, uint32 nameLe
    return NULL;
 }
 
-c_status_t MMUnflattenMessage(MMessage * msg, const void * inBuf, uint32 inputBufferBytes)
+static c_status_t MMUnflattenMessageAux(MMessage * msg, const void * inBuf, uint32 inputBufferBytes, uint32 maxRecurseCount)
 {
    uint32 readOffset = 0;
    const uint8 * buffer = (const uint8 *) inBuf;
+
+   if (maxRecurseCount == 0) return CB_ERROR;  // avoid stack overflows due to recursion abuse
 
    /* Read and check protocol version number */
    uint32 networkByteOrder, numEntries;
@@ -906,7 +911,7 @@ c_status_t MMUnflattenMessage(MMessage * msg, const void * inBuf, uint32 inputBu
                      MMessage * newMsg = MMAllocMessage(0);
                      if (newMsg)
                      {
-                        if (MMUnflattenMessage(newMsg, &buffer[eOffset], entryLen) == CB_NO_ERROR)
+                        if (MMUnflattenMessageAux(newMsg, &buffer[eOffset], entryLen, maxRecurseCount-1) == CB_NO_ERROR)
                         {
                            ret = CB_NO_ERROR;
                            eOffset += entryLen;
@@ -972,6 +977,8 @@ c_status_t MMUnflattenMessage(MMessage * msg, const void * inBuf, uint32 inputBu
             {
                MByteBuffer ** bufs;
                numItems = B_LENDIAN_TO_HOST_INT32(numItems);
+               if (numItems > ((eLength-sizeof(uint32))/sizeof(uint32))) return CB_ERROR;
+
                bufs = PutMMVariableFieldAux(msg, MFalse, tc, fieldName, numItems);
                if (bufs)
                {
@@ -1016,6 +1023,11 @@ c_status_t MMUnflattenMessage(MMessage * msg, const void * inBuf, uint32 inputBu
       readOffset += eLength;
    }
    return CB_NO_ERROR;
+}
+
+c_status_t MMUnflattenMessage(MMessage * msg, const void * inBuf, uint32 inputBufferBytes)
+{
+   return MMUnflattenMessageAux(msg, inBuf, inputBufferBytes, 1000);
 }
 
 c_status_t MMMoveField(MMessage * sourceMsg, const char * fieldName, MMessage * destMsg)

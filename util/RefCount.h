@@ -218,9 +218,8 @@ public:
       else
       {
          // switch items
-         UnrefItem();
-         _item.SetPointerAndBits(item, BooleansToBitChord((item!=NULL), doRefCount));
-         RefItem();
+         ConstRef<Item> tempRef(item, doRefCount);  // reference the new item first
+         this->SwapContents(tempRef);               // tempRef's destructor releases the old item
       }
    }
 

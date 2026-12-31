@@ -350,6 +350,20 @@ bool MessageQueryFilter :: IsEqualTo(const QueryFilter & rhs) const
    return true;
 }
 
+StringQueryFilter & StringQueryFilter :: operator = (const StringQueryFilter & rhs)
+{
+   if (this != &rhs)
+   {
+      FreeMatcher();  // our cached matcher is about to become obsolete
+      ValueQueryFilter::operator=(rhs);
+      _value         = rhs._value;
+      _op            = rhs._op;
+      _assumeDefault = rhs._assumeDefault;
+      _default       = rhs._default;
+   }
+   return *this;
+}
+
 status_t StringQueryFilter :: SaveToArchive(Message & archive) const
 {
    MRETURN_ON_ERROR(ValueQueryFilter::SaveToArchive(archive));

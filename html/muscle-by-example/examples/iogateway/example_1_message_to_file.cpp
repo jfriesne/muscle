@@ -61,7 +61,7 @@ int main(int /*argc*/, char ** /*argv*/)
       FileDataIO fileInput(muscleFopen("example_1_output.bin", "rb"));
       if (fileInput.GetFile() == NULL)
       {
-         printf("Error, couldn't open example_1_output.bin for readingk!\n");
+         printf("Error, couldn't open example_1_output.bin for reading!\n");
          return 10;
       }
 
@@ -72,7 +72,7 @@ int main(int /*argc*/, char ** /*argv*/)
       // Turn the crank to eat the sausage
       QueueGatewayMessageReceiver qReceiver;  // we'll collect the parsed Messages in this
       printf("Read some Message-stream data from example_1_output.bin ...\n");
-      while(inputGateway.DoInput(qReceiver).GetByteCount()) {/* empty */}
+      while(inputGateway.DoInput(qReceiver).GetByteCount() > 0) {/* empty */}
 
       // And finally, we'll print out the Messages that our gateway read in
       printf("Here are the Messages I read back in from example_1_output.bin:\n");

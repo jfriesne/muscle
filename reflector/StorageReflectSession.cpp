@@ -721,7 +721,7 @@ MessageReceivedFromGateway(const MessageRef & msgRef, void * userData)
                }
                else if ((fn == PR_NAME_KEYS)||(fn == PR_NAME_FILTERS))
                {
-                  (void) msg.MoveName(fn, _defaultMessageRouteMessage);
+                  (void) msg.CopyName(fn, _defaultMessageRouteMessage);
                   updateDefaultMessageRoute = true;
                }
                else if (fn == PR_NAME_SUBSCRIBE_QUIETLY)
@@ -1792,11 +1792,8 @@ JettisonOutgoingResults(const NodePathMatcher * matcher)
                   if (matcher->GetNumFilters() > 0)
                   {
                      ConstMessageRef nextSubMsgRef;
-                     for (uint32 j=0; msg->FindMessage(nextFieldName, j, nextSubMsgRef).IsOK(); /* empty */)
-                     {
-                        if (matcher->MatchesPath(nextFieldName(), nextSubMsgRef(), NULL)) (void) msg->RemoveData(nextFieldName, i);
-                                                                                     else j++;
-                     }
+                     for (uint32 j=0; msg->FindMessage(nextFieldName, j, nextSubMsgRef).IsOK(); j++)
+                        if (matcher->MatchesPath(nextFieldName(), nextSubMsgRef(), NULL)) (void) msg->RemoveData(nextFieldName, j--);
                   }
                   else if (matcher->MatchesPath(nextFieldName(), NULL, NULL)) (void) msg->RemoveName(nextFieldName);
                }

@@ -344,7 +344,9 @@ int32 String :: Replace(const String & replaceMe, const String & withMe, uint32 
       // If we are replacing a shorter string with a longer string, we'll have to do a copy-and-swap
       const uint32 numInstances = muscleMin(GetNumInstancesOf(replaceMe, fromIndex), maxReplaceCount);
       if (numInstances == 0) return 0;  // no changes necessary!
-      if (temp.Prealloc(Length()+(perInstanceDelta*numInstances)).IsError()) return -1;
+
+      const uint64 newLen64 = ((uint64)Length())+(((uint64)perInstanceDelta)*numInstances);
+      if ((newLen64 > GetMaxStringLength())||(temp.Prealloc((uint32)newLen64).IsError())) return -1;
    }
 
    // This code works for both the in-place and the copy-over modes!
@@ -446,7 +448,7 @@ int32 String :: ReplaceAux(const Hashtable<String, String> & beforeToAfter, uint
    if (sourceOffsetToPairIndex.IsEmpty()) return 0;  // nothing to do!
 
    // Now let's precalculate what our post-update string's length will be so we won't have to reallocate its buffer later
-   uint32 finalStringLength = origStrLength;
+   uint64 finalStringLength64 = origStrLength;
    {
       uint32 rc = maxReplaceCount;
       for (uint32 i=0; ((rc>0)&&(i<origStrLength)); i++)
@@ -457,12 +459,16 @@ int32 String :: ReplaceAux(const Hashtable<String, String> & beforeToAfter, uint
             const String & before = *beforeStrs[*beforeIdx];    // guaranteed non-NULL
             const String & after  = *beforeToAfter.Get(before); // guaranteed non-NULL
 
-            finalStringLength += (after.Length()-before.Length());
+            finalStringLength64 += after.Length();  // these adjustments are applied separately to avoid
+            finalStringLength64 -= before.Length(); // potential 32-bit overflow errors
+
             i += (before.Length()-1);  // -1 to account for the fact the for-loop will increment i also
             if (rc != MUSCLE_NO_LIMIT) rc--;
          }
       }
    }
+   if (finalStringLength64 > GetMaxStringLength()) return -1;
+   const uint32 finalStringLength = (uint32) finalStringLength64;
 
    writeTo.Clear();  // paranoia
    if (writeTo.Prealloc(finalStringLength).IsError()) return -1;
@@ -730,18 +736,23 @@ uint32 String :: GetNextBufferSize(uint32 bufLen)
    static const uint32 STRING_PAGE_SIZE       = 4096;
    static const uint32 STRING_MALLOC_OVERHEAD = 12;  // we assume that malloc() might need as many as 12 bytes for book keeping
 
-   // For medium-length strings, do a geometric expansion to reduce the number of reallocations
-   uint32 geomLen = NextPowerOfTwo((bufLen-1)*2);
+   if (bufLen < STRING_PAGE_SIZE)
+   {
+      // For medium-length strings, do a geometric expansion to reduce the number of reallocations
+      uint32 geomLen = NextPowerOfTwo((bufLen-1)*2);
 #ifdef MUSCLE_ENABLE_MEMORY_TRACKING
-   geomLen -= sizeof(size_t);  // so that the internal allocation size will be a power of two, after GlobalMemoryAllocator.cpp adds its header bytes
+      geomLen -= sizeof(size_t);  // so that the internal allocation size will be a power of two, after GlobalMemoryAllocator.cpp adds its header bytes
 #endif
-   if (geomLen < (STRING_PAGE_SIZE-STRING_MALLOC_OVERHEAD)) return geomLen;
+      if (geomLen < (STRING_PAGE_SIZE-STRING_MALLOC_OVERHEAD)) return geomLen;
+   }
 
    // For large (multi-page) allocations, we'll increase by one page.  According to Trolltech, modern implementations
    // of realloc() don't actually copy the entire large buffer, they just rearrange the memory map and add
    // a new page to the end, so this will be more efficient than it appears.
+   if (WillUnsignedAddOverflow(bufLen,STRING_MALLOC_OVERHEAD)) return MUSCLE_NO_LIMIT;
    const uint32 curNumPages = (bufLen+STRING_MALLOC_OVERHEAD)/STRING_PAGE_SIZE;
-   return ((curNumPages+1)*STRING_PAGE_SIZE)-STRING_MALLOC_OVERHEAD;
+   const uint32 ret = ((curNumPages+1)*STRING_PAGE_SIZE)-STRING_MALLOC_OVERHEAD;
+   return (ret <= GetMaxStringLength()+1) ? ret : MUSCLE_NO_LIMIT;  // MUSCLE_NO_LIMIT will cause the calling function to return B_RESOURCE_LIMIT, which is good
 }
 
 // This method tries to ensure that at least (newBufLen) chars

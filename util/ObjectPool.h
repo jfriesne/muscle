@@ -47,7 +47,7 @@ public:
      * @param optCopyFrom if non-NULL, this can point to an object of our pool's Object type, and the returned
      *                    object will be set equal to this object via its assignment-operator.  If NULL (the default),
      *                    then the returned object will be default-constructed.
-     * @note this method never returns NULL.  If an Object cannot be allocated, then this method will throw bad_alloc.
+     * @note this method never returns NULL.  If an Object cannot be allocated, then this method will throw bad_alloc or crash.
      */
    MUSCLE_NODISCARD MUSCLE_NEVER_RETURNS_NULL virtual void * ObtainObjectGeneric(const void * optCopyFrom = NULL) = 0;
 };
@@ -191,7 +191,7 @@ public:
     *  @return a new Object, that the caller is responsible for freeing
     *          by passing to ReleaseObject() when done with it.
     *  @note this method never returns NULL.  If an Object cannot be
-    *        allocated, then this method will throw bad_alloc.
+    *        allocated, then this method will throw bad_alloc or crash.
     */
    MUSCLE_NODISCARD MUSCLE_NEVER_RETURNS_NULL Object * ObtainObject(const Object * optCopyFrom = NULL)
    {
@@ -238,7 +238,7 @@ public:
      * @param optCopyFrom if non-NULL, this can point to an object of our pool's Object type, and the returned
      *                    object will be set equal to this object via its assignment-operator.  If NULL (the default),
      *                    then the returned object will be default-constructed.
-     *  @note this method never returns NULL.  If an Object cannot be allocated, then this method will throw bad_alloc.
+     *  @note this method never returns NULL.  If an Object cannot be allocated, then this method will throw bad_alloc or crash.
      */
    MUSCLE_NODISCARD MUSCLE_NEVER_RETURNS_NULL virtual void * ObtainObjectGeneric(const void * optCopyFrom = NULL) {return ObtainObject((Object *)optCopyFrom);}
 
@@ -711,7 +711,7 @@ private:
 
    /*/ Must be called with _mutex locked!
     *  @note this method never returns NULL.  If an Object cannot be
-    *        allocated, then this method will throw bad_alloc.
+    *        allocated, then this method will throw bad_alloc or crash.
     */
    MUSCLE_NODISCARD MUSCLE_NEVER_RETURNS_NULL Object * ObtainObjectAux()
    {
@@ -742,7 +742,11 @@ private:
       else
       {
          MWARN_OUT_OF_MEMORY;
+#if defined(MUSCLE_NO_EXCEPTIONS)
+         MCRASH("ObjectPool::ObtainObject() failed!");
+#else
          throw std::bad_alloc();
+#endif
       }
       return ret;
    }

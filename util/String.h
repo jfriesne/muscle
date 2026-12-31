@@ -1276,7 +1276,7 @@ public:
     *  @param numChars How much space to pre-allocate, in ASCII characters.
     *  @returns B_NO_ERROR on success, or B_OUT_OF_MEMORY on failure.
     */
-   status_t Prealloc(uint32 numChars) {return EnsureBufferSize(numChars+1, true, false);}
+   status_t Prealloc(uint32 numChars) {return (numChars == MUSCLE_NO_LIMIT) ? B_RESOURCE_LIMIT : EnsureBufferSize(numChars+1, true, false);}
 
    /** Removes (numCharsToTruncate) characters from the end of this string.
      * @param numCharsToTruncate How many characters to truncate.  If greater than the
