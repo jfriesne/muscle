@@ -816,6 +816,8 @@ io_status_t ChildProcessDataIO :: Read(void *buf, uint32 len)
    const int fd = _handle.GetFileDescriptor();
    if (fd < 0) return B_BAD_OBJECT;
 
+   if (len == 0) return 0;
+
    const int32 r = read_ignore_eintr(fd, buf, len);
    if (r == 0) return B_END_OF_STREAM;
 

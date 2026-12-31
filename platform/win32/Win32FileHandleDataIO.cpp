@@ -20,9 +20,25 @@ Win32FileHandleDataIO ::
 io_status_t Win32FileHandleDataIO :: Read(void * buffer, uint32 size)
 {
    if (_handle == INVALID_HANDLE_VALUE) return B_BAD_OBJECT;
+   if (size == 0) return io_status_t(0);
 
    DWORD readCount=0;
-   return ReadFile(_handle, buffer, size, &readCount, 0) ? io_status_t(readCount) : io_status_t(B_IO_ERROR);
+   if (ReadFile(_handle, buffer, size, &readCount, 0))
+   {
+      return (readCount > 0) ? io_status_t(readCount) : io_status_t(B_END_OF_STREAM);
+   }
+   else
+   {
+      switch(GetLastError())
+      {
+         case ERROR_HANDLE_EOF:
+         case ERROR_BROKEN_PIPE:
+            return io_status_t(B_END_OF_STREAM);
+
+         default:
+            return io_status_t(B_IO_ERROR);
+      }
+   }
 }
 
 io_status_t Win32FileHandleDataIO :: Write(const void * buffer, uint32 size)

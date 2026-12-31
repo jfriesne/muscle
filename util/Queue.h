@@ -1518,15 +1518,16 @@ InsertItemAt(uint32 index, QQ_SinkItemParam item)
    {
       // Add a space at the front, and shift things back
       MRETURN_ON_ERROR(AddHead());  // allocate an extra slot
-      for (uint32 i=0; i<index; i++) (void) ReplaceItemAt(i, QQ_ForwardItem(GetItemAtUnchecked(i+1)));
+      for (uint32 i=0; i<index; i++) (void) ReplaceItemAt(i, QQ_PlunderItem(GetItemAtUnchecked(i+1)));  // deliberately not calling QQ_ForwardItem() here!
    }
    else
    {
       // Add a space at the rear, and shift things forward
       MRETURN_ON_ERROR(AddTail());  // allocate an extra slot
-      for (int32 i=((int32)_itemCount)-1; i>((int32)index); i--) (void) ReplaceItemAt(i, QQ_ForwardItem(GetItemAtUnchecked(i-1)));
+      for (int32 i=((int32)_itemCount)-1; i>((int32)index); i--) (void) ReplaceItemAt(i, QQ_PlunderItem(GetItemAtUnchecked(i-1)));  // deliberately not calling QQ_ForwardItem() here!
    }
-   return ReplaceItemAt(index, QQ_ForwardItem(item));
+
+   return ReplaceItemAt(index, QQ_ForwardItem(item));  // okay to call QQ_ForwardItem() here
 }
 
 template <class ItemType>

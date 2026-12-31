@@ -463,6 +463,8 @@ io_status_t ReadData(const ConstSocketRef & sock, void * buffer, uint32 size, bo
    const int fd = sock.GetFileDescriptor();
    if (fd < 0) return B_BAD_ARGUMENT;
 
+   if (size == 0) return 0;
+
    const int32 r = read_ignore_eintr(fd, (char *)buffer, size);
    if (r == 0) return B_END_OF_STREAM;
 

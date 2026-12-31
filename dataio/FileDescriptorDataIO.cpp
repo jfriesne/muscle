@@ -49,6 +49,8 @@ io_status_t FileDescriptorDataIO :: Read(void * buffer, uint32 size)
    const int fd = _fd.GetFileDescriptor();
    if (fd < 0) return B_BAD_OBJECT;
 
+   if (size == 0) return 0;
+
    const muscle_ssize_t r = read_ignore_eintr(fd, buffer, size);
    if (r == 0) return B_END_OF_STREAM;
 

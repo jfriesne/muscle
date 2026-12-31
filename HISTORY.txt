@@ -75,6 +75,10 @@ key:  - new feature
    * Fixed a potential double-free in the StringQueryFilter class.
    * Removed the templated pseudo-move-constructors and pseudo-move-operators
      from the Hashtable class, since they wouldn't work correctly anyway.
+   * Fixed a bug in Queue::InsertItemAt() that could modify the values of
+     shifted items during an item-insertion.
+   * Win32FileHandleDataIO now returns B_END_OF_STREAM when it reaches EOF,
+     instead of returning 0.
 
 9.94 - Released 10/22/2026
    - Moved the SSL-specific classes out of dataio and iogateway and into
