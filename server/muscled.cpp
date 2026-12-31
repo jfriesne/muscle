@@ -165,7 +165,12 @@ static int muscledmainAux(int argc, char ** argv, void * cookie)
    if (args.FindString("maxmem", &value).IsOK())
    {
       const int megs = muscleMax(1, atoi(value));
-      if (WillUnsignedMultiplyOverflow((uint32)megs, (uint32)(1024*1024)) == false)
+      if (WillUnsignedMultiplyOverflow((uint32)megs, (uint32)(1024*1024)))
+      {
+         maxBytes = MUSCLE_NO_LIMIT-1;  // the -1 is because MUSCLE_NO_LIMIT itself is a sentinel meaning "no limit"
+         LogTime(MUSCLE_LOG_INFO, "Limiting memory usage to maximum 32-bit limit (" UINT32_FORMAT_SPEC " megabytes).\n", (maxBytes/(1024*1024)));
+      }
+      else
       {
          LogTime(MUSCLE_LOG_INFO, "Limiting memory usage to %i megabyte%s.\n", megs, (megs==1)?"":"s");
          maxBytes = megs*1024L*1024L;

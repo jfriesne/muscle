@@ -30,6 +30,9 @@ class BitChord:
       return (self._words[self.__getWhichWord(whichBit)] & (1<<self.__getWhichBitWithinWord(whichBit))) != 0
 
    def SetBit(self, whichBit, newBitValue = True):
+      if ((whichBit < 0) or (whichBit >= self._numBits)):
+         raise ValueError("SetBit:  Bad bit index %i" % whichBit)
+
       whichWord          = self.__getWhichWord(whichBit)
       whichBitWithinWord = self.__getWhichBitWithinWord(whichBit)
       if (newBitValue):
@@ -58,6 +61,8 @@ class BitChord:
       self.SetBit(whichBit, not self.IsBitSet(whichBit))
 
    def SetWord(self, whichWord, newWordValue):
+      if ((whichWord < 0) or (whichWord >= self._numWords)):
+         raise ValueError("SetWord:  Bad word index %i" % whichWord)
       self._words[whichWord] = newWordValue
 
    def GetWord(self, whichWord):
@@ -67,6 +72,7 @@ class BitChord:
        for i in xrange(len(self._words)):
          if (self._words[i] != 0):
             return True
+       return False
 
    def AreAllBitsSet(self):
       if ((self._numBits%NUM_BITS_PER_WORD) == 0):
@@ -107,10 +113,10 @@ class BitChord:
       return B_BITCHORD_TYPE
 
    def AllowsTypeCode(self, tc):
-      return (tc == TypeCode())
+      return (tc == self.TypeCode())
 
    def FlattenedSize(self):
-      return 4+((NUM_BITS_PER_WORD/8)*self._numWords)
+      return 4+((NUM_BITS_PER_WORD//8)*self._numWords)
 
    def Flatten(self, outFile):
       outFile.write(struct.pack("<L", self._numBits))
@@ -136,8 +142,7 @@ class BitChord:
    def __clearUnusedBits(self):
       numLeftoverBits = self._numBits%NUM_BITS_PER_WORD
       if (numLeftoverBits > 0):
-         for i in xrange(self._numBits, self._numWords*NUM_BITS_PER_WORD):
-            self.ClearBit(i)
+         self._words[self._numWords-1] &= ((1<<numLeftoverBits)-1)
 
    def __bitCountToWordCount(self, numBits):
       return (numBits+(NUM_BITS_PER_WORD-1))//NUM_BITS_PER_WORD
@@ -160,7 +165,7 @@ if __name__ == "__main__":
    print(bc.AreAnyBitsSet())
    print(bc.AreAllBitsSet())
 
-   print("Flattening: %s", bc)
+   print("Flattening: %s"%bc)
    outFile = open("test.bitchord", "wb")
    bc.Flatten(outFile)
    outFile.close()

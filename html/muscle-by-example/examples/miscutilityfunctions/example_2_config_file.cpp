@@ -70,7 +70,7 @@ int main(int /*argc*/, char ** /*argv*/)
    if (fileContents())
    {
       printf("------ snip ------\n");
-      printf("%s", fileContents()->GetBuffer());
+      (void) fwrite(fileContents()->GetBuffer(), 1, fileContents()->GetNumBytes(), stdout);
       printf("------ snip ------\n");
    }
    else printf("Error, couldn't read test_config.txt back into memory!?\n");

@@ -307,7 +307,7 @@ protected:
          if (dummySource)
          {
             CFRunLoopAddSource(CFRunLoopGetCurrent(), dummySource, kCFRunLoopDefaultMode);
-            while(_threadKeepGoingIfZero.GetCount() == 0) CFRunLoopRun();
+            while(_threadKeepGoingIfZero.GetCount() == 0) (void) CFRunLoopRunInMode(kCFRunLoopDefaultMode, 1.0, false);
             CFRunLoopRemoveSource(CFRunLoopGetCurrent(), dummySource, kCFRunLoopDefaultMode);
             CFRelease(dummySource);
          }
@@ -320,8 +320,8 @@ protected:
 # else
       // notification port allocated by IORegisterForSystemPower
       IONotificationPortRef powerNotifyPortRef = NULL;
-      io_object_t notifierObject;    // notifier object, used to deregister later
-      void * refCon = (void *) this; // this parameter is passed to the callback
+      io_object_t notifierObject = 0; // notifier object, used to deregister later
+      void * refCon = (void *) this;  // this parameter is passed to the callback
       CFRunLoopSourceRef powerNotifyRunLoopSource = NULL;
 
       // register to receive system sleep notifications
@@ -339,19 +339,25 @@ protected:
       if (CreateIPAddressListChangeCallbackSCF(muscle::IPConfigChangedCallback, this, &storeRef, &sourceRef, _scKeyToInterfaceName) == noErr)
       {
          CFRunLoopAddSource(CFRunLoopGetCurrent(), sourceRef, kCFRunLoopDefaultMode);
-         while(_threadKeepGoingIfZero.GetCount() == 0) CFRunLoopRun();
+         while(_threadKeepGoingIfZero.GetCount() == 0) (void) CFRunLoopRunInMode(kCFRunLoopDefaultMode, 1.0, false);
          CFRunLoopRemoveSource(CFRunLoopGetCurrent(), sourceRef, kCFRunLoopDefaultMode);
          CFRelease(storeRef);
          CFRelease(sourceRef);
       }
-      if (powerNotifyRunLoopSource) CFRunLoopRemoveSource(CFRunLoopGetCurrent(), powerNotifyRunLoopSource, kCFRunLoopDefaultMode);
-      if (powerNotifyPortRef)
+      if (powerNotifyRunLoopSource) CFRunLoopRemoveSource(CFRunLoopGetCurrent(), powerNotifyRunLoopSource, kCFRunLoopCommonModes);
+      if (root_port != 0)
       {
-         (void) IODeregisterForSystemPower(&root_port);
-         (void) IONotificationPortDestroy(powerNotifyPortRef);
+         (void) IODeregisterForSystemPower(&notifierObject);
+         (void) IOServiceClose(root_port);
       }
+      if (powerNotifyPortRef) (void) IONotificationPortDestroy(powerNotifyPortRef);
       _rootPortPointer = NULL;
 # endif
+
+      {
+         DECLARE_MUTEXGUARD(_threadRunLoopMutex);
+         _threadRunLoop = NULL;  // just to be neat
+      }
 #elif defined(WIN32)
 # define WINDOW_CLASS_NAME   _T("DetectNetworkConfigChangesThread_HiddenWndClass")
 # define WINDOW_MENU_NAME    _T("DetectNetworkConfigChangesThread_MainMenu")

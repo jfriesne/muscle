@@ -41,6 +41,8 @@ key:  - new feature
    o Updated ConstRef::SetRef() so that it now references the new target
      before unreferencing the old target, to avoid potential order-of-operations
      problems (e.g. in linked lists)
+   o bit_chord.SetBit() and bit_chord.SetWord() now thrown an exeption
+     when passed an invalid bit/word index value.
    * Updated AsyncDataIO, PacketizedProxyDataIO, StressTestParserProxyDataIO,
      and ZLibDataIO to handle the new WantsOnWriteReadyCallback() and CanRead()/
      CanWrite() methods properly for their child DataIO objects.
@@ -89,6 +91,10 @@ key:  - new feature
      pruning logic, that would cause client-to-client Messages to be sent
      to matching clients more than once, when the routing-pattern matched
      more than one node in the target client's node-tree.
+   * Fixed a Python syntax error in bit_chord.AllowsTypeCode().
+   * Fixed a math error in bit_chord._FlattenedSize().
+   * Fixed a mach port leak and a potential deadlock in the macOS/iOS
+     implementation of DetectNetworkConfigChangesSession.
 
 9.94 - Released 10/22/2026
    - Moved the SSL-specific classes out of dataio and iogateway and into

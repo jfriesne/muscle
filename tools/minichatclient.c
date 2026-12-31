@@ -193,7 +193,7 @@ static MMessage * GenerateChatMessage(const char * targetSessionID, const char *
          if (sb)
          {
             char buf[1024];
-            muscleSprintf(buf, "/*/%s/beshare", targetSessionID);
+            muscleSnprintf(buf, sizeof(buf), "/*/%s/beshare", targetSessionID);
             sb[0] = MBStrdupByteBuffer(buf);
          }
       }

@@ -44,8 +44,8 @@ int main(int /*argc*/, char ** /*argv*/)
       (void) msg1()->AddString(PR_NAME_TEXT_LINE, "But this one is mine.");
 
       MessageRef msg2 = GetMessageFromPool(PR_COMMAND_TEXT_STRINGS);
-      (void) msg1()->AddString(PR_NAME_TEXT_LINE, "Here is some more text");
-      (void) msg1()->AddString(PR_NAME_TEXT_LINE, "From the second Message");
+      (void) msg2()->AddString(PR_NAME_TEXT_LINE, "Here is some more text");
+      (void) msg2()->AddString(PR_NAME_TEXT_LINE, "From the second Message");
 
       // Queue up the Messages for output
       (void) outputGateway.AddOutgoingMessage(msg1);

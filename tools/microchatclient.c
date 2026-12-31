@@ -188,7 +188,7 @@ static void SendChatMessage(UMessageGateway * gw, const char * targetSessionID, 
    if (UMIsMessageValid(&chatMessage))
    {
       /* Specify which client(s) the Message should be forwarded to by muscled */
-      char buf[1024]; muscleSprintf(buf, "/*/%s/beshare", targetSessionID);
+      char buf[1024]; muscleSnprintf(buf, sizeof(buf), "/*/%s/beshare", targetSessionID);
       UMAddString(&chatMessage, PR_NAME_KEYS, buf);
 
       /* Add a "session" field so that the target clients will know who the             */
