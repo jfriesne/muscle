@@ -41,6 +41,9 @@ key:  - new feature
    o Updated ConstRef::SetRef() so that it now references the new target
      before unreferencing the old target, to avoid potential order-of-operations
      problems (e.g. in linked lists)
+   * Updated AsyncDataIO, PacketizedProxyDataIO, StressTestParserProxyDataIO,
+     and ZLibDataIO to handle the new WantsOnWriteReadyCallback() and CanRead()/
+     CanWrite() methods properly for their child DataIO objects.
    * Win32 implementation of ChildProcessDataIO didn't deliver the child
      process's last stdout bytes before indicating EOF from Read().  Fixed.
    * Tweaked Connect() and ConnectAsync() to handle non-canonical

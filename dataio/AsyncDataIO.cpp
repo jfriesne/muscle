@@ -127,8 +127,8 @@ void AsyncDataIO :: InternalThreadEntry()
       const int fromMainFD   = GetInternalThreadWakeupSocket().GetFileDescriptor();
       const int notifyFD     = _ioThreadNotifySocket.GetFileDescriptor();
 
-      if ((childReadFD  >= 0)&&(fromChildIOBufNumValid    < sizeof(fromChildIOBuf)))   (void) multiplexer.RegisterSocketForReadReady(childReadFD);
-      if ((childWriteFD >= 0)&&(fromMainThreadBufNumValid > fromMainThreadBufReadIdx)) (void) multiplexer.RegisterSocketForWriteReady(childWriteFD);
+      if ((childReadFD  >= 0)&&(((fromChildIOBufNumValid < sizeof(fromChildIOBuf))&&(childIO->CanRead()))||(childIO->WantsOnReadReadyCallback())))        (void) multiplexer.RegisterSocketForReadReady(childReadFD);
+      if ((childWriteFD >= 0)&&(((fromMainThreadBufNumValid > fromMainThreadBufReadIdx)&&(childIO->CanWrite()))||(childIO->WantsOnWriteReadyCallback()))) (void) multiplexer.RegisterSocketForWriteReady(childWriteFD);
 
       if (fromMainFD >= 0)
       {
@@ -176,27 +176,37 @@ void AsyncDataIO :: InternalThreadEntry()
       if (bytesUntilNextCommand > 0)
       {
          // Read the data from the child FD, into our from-child buffer
-         if ((childReadFD >= 0)&&(fromChildIOBufNumValid < sizeof(fromChildIOBuf))&&(multiplexer.IsSocketReadyForRead(childReadFD)))
+         if ((childReadFD >= 0)&&(multiplexer.IsSocketReadyForRead(childReadFD)))
          {
-            const int32 bytesRead = ProxyDataIO::Read(&fromChildIOBuf[fromChildIOBufNumValid], sizeof(fromChildIOBuf)-fromChildIOBufNumValid).GetByteCount();
-            if (bytesRead >= 0) fromChildIOBufNumValid += bytesRead;
-                           else break;
+            childIO->OnReadReady();
+
+            if (fromChildIOBufNumValid < sizeof(fromChildIOBuf))
+            {
+               const int32 bytesRead = ProxyDataIO::Read(&fromChildIOBuf[fromChildIOBufNumValid], sizeof(fromChildIOBuf)-fromChildIOBufNumValid).GetByteCount();
+               if (bytesRead >= 0) fromChildIOBufNumValid += bytesRead;
+                              else break;
+            }
          }
 
          if (childWriteFD >= 0)
          {
-            // Write the data from our from-main-thread buffer, to our child I/O
-            const uint32 bytesToWriteToChild = (uint32) muscleMin(bytesUntilNextCommand, (uint64) (fromMainThreadBufNumValid-fromMainThreadBufReadIdx));
-            if ((bytesToWriteToChild > 0)&&(multiplexer.IsSocketReadyForWrite(childWriteFD)))
+            if (multiplexer.IsSocketReadyForWrite(childWriteFD))
             {
-               const int32 bytesWritten = ProxyDataIO::Write(&fromMainThreadBuf[fromMainThreadBufReadIdx], bytesToWriteToChild).GetByteCount();
-               if (bytesWritten >= 0)
+               childIO->OnWriteReady();
+
+               // Write the data from our from-main-thread buffer, to our child I/O
+               const uint32 bytesToWriteToChild = (uint32) muscleMin(bytesUntilNextCommand, (uint64) (fromMainThreadBufNumValid-fromMainThreadBufReadIdx));
+               if (bytesToWriteToChild > 0)
                {
-                  ioThreadBytesWritten         += bytesWritten;
-                  fromMainThreadBufReadIdx     += bytesWritten;
-                  if (fromMainThreadBufReadIdx == fromMainThreadBufNumValid) fromMainThreadBufReadIdx = fromMainThreadBufNumValid = 0;
+                  const int32 bytesWritten = ProxyDataIO::Write(&fromMainThreadBuf[fromMainThreadBufReadIdx], bytesToWriteToChild).GetByteCount();
+                  if (bytesWritten >= 0)
+                  {
+                     ioThreadBytesWritten         += bytesWritten;
+                     fromMainThreadBufReadIdx     += bytesWritten;
+                     if (fromMainThreadBufReadIdx == fromMainThreadBufNumValid) fromMainThreadBufReadIdx = fromMainThreadBufNumValid = 0;
+                  }
+                  else break;
                }
-               else break;
             }
             if ((fromMainThreadBufNumValid == fromMainThreadBufReadIdx)&&(numAsyncCommandsPending == 0)&&(exitWhenDoneWriting)) break;
          }

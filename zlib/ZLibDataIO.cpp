@@ -80,10 +80,12 @@ public:
       ZLIB_READ_COPY_TO_USER;                                          \
    }
 
-   io_status_t Read(void * buffer, uint32 size)
+   virtual io_status_t Read(void * buffer, uint32 size)
    {
       io_status_t bytesAdded;
-      if (GetChildDataIO()())
+
+      DataIO * childIO = GetChildDataIO()();
+      if (childIO)
       {
          ZLIB_READ_COPY_TO_USER; // First, hand any pre-inflated bytes over to the user
          ZLIB_READ_INFLATE;      // Then try to inflate some more bytes
@@ -93,7 +95,7 @@ public:
          {
             if (_readInflater.avail_in == 0) _readInflater.next_in = _toInflateBuf;
             uint8 * readInto = _readInflater.next_in + _readInflater.avail_in;
-            const int32 bytesRead = GetChildDataIO()()->Read(readInto, (int32) ((_toInflateBuf+sizeof(_toInflateBuf))-readInto)).GetByteCount();
+            const int32 bytesRead = childIO->Read(readInto, (int32) ((_toInflateBuf+sizeof(_toInflateBuf))-readInto)).GetByteCount();
             if (bytesRead >= 0)
             {
                _readInflater.avail_in += bytesRead;
@@ -105,19 +107,20 @@ public:
       return (bytesAdded.GetByteCount() > 0) ? bytesAdded : (((_inputStreamOkay)&&(_inflateOkay)) ? io_status_t() : io_status_t(_inputStreamOkay ? B_ZLIB_ERROR : B_IO_ERROR));
    }
 
-   io_status_t Write(const void * buffer, uint32 size)
+   virtual io_status_t Write(const void * buffer, uint32 size)
    {
       return WriteAux(buffer, size, false, NULL);
    }
 
    io_status_t WriteDeflatedOutputToChild()
    {
-      if (GetChildDataIO()() == NULL) return B_BAD_OBJECT;
+      DataIO * childIO = GetChildDataIO()();
+      if (childIO == NULL) return B_BAD_OBJECT;
 
       io_status_t totalBytesWritten;
       while(_writeDeflater.next_out > _sendToChild)
       {
-         const io_status_t bytesWritten = GetChildDataIO()()->Write(_sendToChild, (uint32)(_writeDeflater.next_out-_sendToChild));
+         const io_status_t bytesWritten = childIO->Write(_sendToChild, (uint32)(_writeDeflater.next_out-_sendToChild));
          MTALLY_BYTES_OR_RETURN_ON_ERROR_OR_BREAK(totalBytesWritten, bytesWritten);
 
          _sendToChild += bytesWritten.GetByteCount();
@@ -130,28 +133,83 @@ public:
       return totalBytesWritten;
    }
 
-   void FlushOutput()
+   MUSCLE_NODISCARD virtual uint64 GetOutputStallLimit() const
    {
-      if (GetChildDataIO()())
+      const DataIO * childIO = GetChildDataIO()();
+      return childIO ? childIO->GetOutputStallLimit() : DataIO::GetOutputStallLimit();
+   }
+
+   virtual void FlushOutput()
+   {
+      DataIO * childIO = GetChildDataIO()();
+      if (childIO)
       {
          for (uint32 i=0; i<3; i++) (void) WriteAux(NULL, 0, true, NULL);  // try to flush any/all buffered data out first...
-         GetChildDataIO()()->FlushOutput();
+         childIO->FlushOutput();
       }
    }
 
-   void Shutdown()
+   virtual void Shutdown()
    {
       FlushOutput();
-      if (GetChildDataIO()()) GetChildDataIO()()->Shutdown();
+
+      DataIO * childIO = GetChildDataIO()();
+      if (childIO) childIO->Shutdown();
+
       CleanupZLib();
       _inputStreamOkay = false;
    }
 
-   const ConstSocketRef & GetReadSelectSocket() const {return GetChildDataIO()() ? GetChildDataIO()()->GetReadSelectSocket()  : GetDefaultObjectForType<ConstSocketRef>();}
-   const ConstSocketRef & GetWriteSelectSocket() const {return GetChildDataIO()() ? GetChildDataIO()()->GetWriteSelectSocket() : GetDefaultObjectForType<ConstSocketRef>();}
+   virtual const ConstSocketRef & GetReadSelectSocket() const
+   {
+      DataIO * childIO = GetChildDataIO()();
+      return childIO ? childIO->GetReadSelectSocket()  : GetDefaultObjectForType<ConstSocketRef>();
+   }
 
-   bool WantsOnWriteReadyCallback() const {return ((_sendToChild < _writeDeflater.next_out)||(_writeDeflater.avail_in > 0));}
-   void OnWriteReady() {(void) WriteAux(NULL, 0, false, NULL);}
+   virtual const ConstSocketRef & GetWriteSelectSocket() const
+   {
+      DataIO * childIO = GetChildDataIO()();
+      return childIO ? childIO->GetWriteSelectSocket() : GetDefaultObjectForType<ConstSocketRef>();
+   }
+
+   virtual bool WantsOnReadReadyCallback() const
+   {
+      DataIO * childIO = GetChildDataIO()();
+      return ((childIO)&&(childIO->WantsOnReadReadyCallback()));
+   }
+
+   virtual void OnReadReady()
+   {
+      DataIO * childIO = GetChildDataIO()();
+      if (childIO) childIO->OnReadReady();
+   }
+
+   virtual bool WantsOnWriteReadyCallback() const
+   {
+      DataIO * childIO = GetChildDataIO()();
+      return ((childIO)&&((childIO->WantsOnWriteReadyCallback())||((HasBufferedOutput())&&(childIO->CanWrite()))));
+   }
+
+   virtual void OnWriteReady()
+   {
+      DataIO * childIO = GetChildDataIO()();
+      if (childIO) childIO->OnWriteReady();
+
+      (void) WriteAux(NULL, 0, false, NULL);
+   }
+
+   virtual bool CanRead() const
+   {
+      DataIO * childIO = GetChildDataIO()();
+      return ((childIO)&&(childIO->CanRead()));
+   }
+
+   virtual bool CanWrite() const
+   {
+      DataIO * childIO = GetChildDataIO()();
+      return ((childIO)&&(childIO->CanWrite()));
+   }
+
    const DataIORef & GetChildDataIO() const {return _childDataIO;}
 
 private:
@@ -218,6 +276,8 @@ private:
       stream.zfree     = MUSCLE_ZLIB_FREE;
       stream.opaque    = Z_NULL;
    }
+
+   MUSCLE_NODISCARD bool HasBufferedOutput() const {return ((_sendToChild < _writeDeflater.next_out)||(_writeDeflater.avail_in > 0));}
 
    io_status_t WriteAux(const void * buffer, uint32 size, bool flushAtEnd, bool * optFinishingUp)
    {
@@ -287,6 +347,11 @@ io_status_t ZLibDataIO :: Write(const void * buffer, uint32 size)
    return _imp ? _imp->Write(buffer, size) : io_status_t(B_BAD_OBJECT);
 }
 
+uint64 ZLibDataIO :: GetOutputStallLimit() const
+{
+   return _imp ? _imp->GetOutputStallLimit() : DataIO::GetOutputStallLimit();
+}
+
 void ZLibDataIO :: FlushOutput()
 {
    if (_imp) _imp->FlushOutput();
@@ -307,6 +372,16 @@ const ConstSocketRef & ZLibDataIO :: GetWriteSelectSocket() const
    return _imp ? _imp->GetWriteSelectSocket() : GetDefaultObjectForType<ConstSocketRef>();
 }
 
+bool ZLibDataIO :: WantsOnReadReadyCallback() const
+{
+   return _imp ? _imp->WantsOnReadReadyCallback() : false;
+}
+
+void ZLibDataIO :: OnReadReady()
+{
+   if (_imp) _imp->OnReadReady();
+}
+
 bool ZLibDataIO :: WantsOnWriteReadyCallback() const
 {
    return _imp ? _imp->WantsOnWriteReadyCallback() : false;
@@ -315,6 +390,16 @@ bool ZLibDataIO :: WantsOnWriteReadyCallback() const
 void ZLibDataIO :: OnWriteReady()
 {
    if (_imp) _imp->OnWriteReady();
+}
+
+bool ZLibDataIO :: CanRead() const
+{
+   return _imp ? _imp->CanRead() : false;
+}
+
+bool ZLibDataIO :: CanWrite() const
+{
+   return _imp ? _imp->CanWrite() : false;
 }
 
 status_t ZLibDataIO :: SetChildDataIO(const DataIORef & childDataIO)

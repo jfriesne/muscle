@@ -55,6 +55,14 @@ public:
    MUSCLE_NODISCARD virtual const ConstSocketRef & GetReadSelectSocket()  const {return const_cast<AsyncDataIO &>(*this).GetOwnerWakeupSocket();}
    MUSCLE_NODISCARD virtual const ConstSocketRef & GetWriteSelectSocket() const {return const_cast<AsyncDataIO &>(*this).GetOwnerWakeupSocket();}
 
+   // All of these methods are called on our child-DataIO by our internal thread, so we need the main-thread's event loop not to touch the child-DataIO's methods
+   MUSCLE_NODISCARD virtual bool WantsOnReadReadyCallback()  const {return false;}
+   MUSCLE_NODISCARD virtual bool WantsOnWriteReadyCallback() const {return false;}
+   virtual void OnReadReady()  {/* empty */}
+   virtual void OnWriteReady() {/* empty */}
+   MUSCLE_NODISCARD virtual bool CanRead()  const {return true;}
+   MUSCLE_NODISCARD virtual bool CanWrite() const {return true;}
+
    /** AsyncDataIO::GetLength() always returns -1, since the current length of the I/O is not well-defined outside of the internal I/O thread. */
    MUSCLE_NODISCARD virtual int64 GetLength() const {return -1;}
 

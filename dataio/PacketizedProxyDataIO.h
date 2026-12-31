@@ -40,10 +40,11 @@ public:
    virtual io_status_t Write(const void * buffer, uint32 size);
    virtual void Shutdown();
 
-   MUSCLE_NODISCARD virtual bool WantsOnWriteReadyCallback() const {return (_outputBufferBytesSent < _outputBuffer.GetNumBytes());}
-   virtual void OnWriteReady() {(void) OnWriteReadyAux();}
+   MUSCLE_NODISCARD virtual bool WantsOnWriteReadyCallback() const {return (((HasBufferedOutput())&&(ProxyDataIO::CanWrite()))||(ProxyDataIO::WantsOnWriteReadyCallback()));}
+   virtual void OnWriteReady() {ProxyDataIO::OnWriteReady(); (void) OnWriteReadyAux();}
 
 private:
+   bool HasBufferedOutput() const {return (_outputBufferBytesSent < _outputBuffer.GetNumBytes());}
    status_t OnWriteReadyAux();
 
    uint32 _maxTransferUnit;

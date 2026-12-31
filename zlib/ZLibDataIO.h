@@ -36,14 +36,23 @@ public:
 
    virtual io_status_t Read(void * buffer, uint32 size);
    virtual io_status_t Write(const void * buffer, uint32 size);
+
+   MUSCLE_NODISCARD virtual uint64 GetOutputStallLimit() const;
+
    virtual void FlushOutput();
    virtual void Shutdown();
 
    virtual const ConstSocketRef & GetReadSelectSocket() const;
    virtual const ConstSocketRef & GetWriteSelectSocket() const;
 
+   MUSCLE_NODISCARD virtual bool WantsOnReadReadyCallback() const;
    MUSCLE_NODISCARD virtual bool WantsOnWriteReadyCallback() const;
+
+   virtual void OnReadReady();
    virtual void OnWriteReady();
+
+   MUSCLE_NODISCARD virtual bool CanRead() const;
+   MUSCLE_NODISCARD virtual bool CanWrite() const;
 
    /** Sets the child-data-IO we should use as our back-end for writing zlib-deflated bytes
      * or reading zlib-inflated bytes.

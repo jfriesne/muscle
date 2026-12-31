@@ -53,11 +53,12 @@ public:
    virtual io_status_t Write(const void * buffer, uint32 size);
    virtual void Shutdown() {ProxyDataIO::Shutdown(); _outputBuffer.Clear(true);}
 
-   MUSCLE_NODISCARD virtual bool WantsOnWriteReadyCallback() const {return (_outputBufferBytesSent < _outputBuffer.GetNumBytes());}
-   virtual void OnWriteReady() {(void) DrainOutputBuffer(true);}
+   MUSCLE_NODISCARD virtual bool WantsOnWriteReadyCallback() const {return (((HasBufferedOutput())&&(ProxyDataIO::CanWrite()))||(ProxyDataIO::WantsOnWriteReadyCallback()));}
+   virtual void OnWriteReady() {ProxyDataIO::OnWriteReady(); (void) DrainOutputBuffer(true);}
    virtual void FlushOutput()  {(void) DrainOutputBuffer(true);}
 
 private:
+   bool HasBufferedOutput() const {return (_outputBufferBytesSent < _outputBuffer.GetNumBytes());}
    io_status_t DrainOutputBuffer(bool forceSendAllPendingBytes);
 
    ByteBuffer _outputBuffer;
