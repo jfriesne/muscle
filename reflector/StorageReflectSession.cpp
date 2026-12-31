@@ -1404,11 +1404,7 @@ RemoveDataCallback(DataNode & node, void * userData)
    if (node.GetDepth() > NODE_DEPTH_SESSIONNAME)  // ensure that we never remove host nodes or session nodes this way
    {
       DataNodeRef nodeRef;
-      if (node.GetParent()->GetChild(node.GetNodeName(), nodeRef).IsOK())
-      {
-         (void) ((Queue<DataNodeRef> *)userData)->AddTail(nodeRef);
-         return node.GetDepth()-1;  // no sense in recursing down a node that we're going to delete anyway
-      }
+      if (node.GetParent()->GetChild(node.GetNodeName(), nodeRef).IsOK()) (void) reinterpret_cast<Queue<DataNodeRef> *>(userData)->AddTail(nodeRef);
    }
    return node.GetDepth();
 }
@@ -1680,7 +1676,7 @@ CheckChildForTraversal(TraversalContext & data, DataNode * nextChild, int32 optK
                                  nextChild->SetData(origNodeMsg, NULL, DataNode::SetDataFlags());
                               }
 
-                              if (nextDepth < ((int)nextChild->GetDepth())-1)
+                              if (nextDepth <= ((int)nextChild->GetDepth())-1)
                               {
                                  depth = nextDepth;
                                  return true;
@@ -1696,7 +1692,7 @@ CheckChildForTraversal(TraversalContext & data, DataNode * nextChild, int32 optK
                         {
                            // If we match a non-terminal clause in the path, recurse to the child.
                            const int nextDepth = DoTraversalAux(data, *nextChild);
-                           if (nextDepth < ((int)nextChild->GetDepth())-1)
+                           if (nextDepth <= ((int)nextChild->GetDepth())-1)
                            {
                               depth = nextDepth;
                               return true;

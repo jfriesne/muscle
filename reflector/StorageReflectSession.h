@@ -214,9 +214,9 @@ protected:
     * @param node The DataNode that was matched the criteria of the traversal
     * @param userData the same value that was passed in to the DoTraversal() method.
     * @return The callback function should return the depth at which the traversal should continue after
-    *         the callback is done.  So to allow the traversal to continue normally, return (node.GetDepth()),
-    *         or to terminate the traversal immediately, return 0, or to resume the search at the next
-    *         session, return 2, or etc.
+    *         the callback is done.  So to allow the traversal to continue normally, return node.GetDepth(),
+    *         or to terminate the traversal immediately, return -1, or to resume the
+    *         search at the next session, return NODE_DEPTH_SESSIONNAME (aka 2), or etc.
     */
    typedef int (*PathMatchCallback)(StorageReflectSession * This, DataNode & node, void * userData);
 
