@@ -51,6 +51,7 @@ private:
    uint64 _lastTransferAt;
    uint32 _transferTally;
    uint32 _numParticipants;
+   uint64 _leftoverCredit;  // fraction of a byte we've earned but not yet applied to _transferTally, in units of (1/MICROS_PER_SECOND) bytes
 
    DECLARE_COUNTED_OBJECT(RateLimitSessionIOPolicy);
 };

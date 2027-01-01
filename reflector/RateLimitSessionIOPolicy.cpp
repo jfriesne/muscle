@@ -11,6 +11,7 @@ RateLimitSessionIOPolicy(uint32 maxRate, uint32 primeBytes)
    , _lastTransferAt(0)
    , _transferTally(0)
    , _numParticipants(0)
+   , _leftoverCredit(0)
 {
    // empty
 }
@@ -54,8 +55,12 @@ uint64
 RateLimitSessionIOPolicy ::
 GetPulseTime(const PulseArgs & args)
 {
-   // Schedule a pulse for when we estimate _transferTally will sink back down to the cutoff time.
-   return ((_maxRate > 0)&&(_transferTally>=GetCutoff()))?(args.GetCallbackTime()+(((_transferTally-GetCutoff())*MICROS_PER_SECOND)/_maxRate)):MUSCLE_TIME_NEVER;
+   if ((_maxRate == 0)||(_transferTally < GetCutoff())) return MUSCLE_TIME_NEVER;
+
+   // Schedule a pulse for when we estimate _transferTally will sink to just below the cutoff, since that is when OkayToTransfer() will
+   // start returning true again.  We round up, so that we won't wake up slightly too early and then have to spin until the time arrives.
+   const uint64 creditNeeded = ((((uint64)(_transferTally-GetCutoff()))+1)*MICROS_PER_SECOND)-_leftoverCredit;
+   return args.GetCallbackTime()+((creditNeeded+(_maxRate-1))/_maxRate);
 }
 
 void
@@ -73,9 +78,20 @@ UpdateTransferTally(uint64 now)
 {
    if (_maxRate > 0)
    {
-      const uint32 newBytesAvailable = (uint32) muscleMin((_lastTransferAt > 0) ? (SaturatingUnsignedMultiply(now-_lastTransferAt,(uint64)_maxRate)/MICROS_PER_SECOND) : ((uint64)-1), (uint64) MUSCLE_NO_LIMIT);
-      if (_transferTally > newBytesAvailable) _transferTally -= newBytesAvailable;
-                                         else _transferTally = 0;
+      uint64 credit = (_lastTransferAt > 0) ? SaturatingUnsignedMultiply(now-_lastTransferAt, (uint64)_maxRate) : ((uint64)-1);
+      credit = WillUnsignedAddOverflow(credit, _leftoverCredit) ? ((uint64)-1) : (credit+_leftoverCredit);
+
+      const uint64 newBytesAvailable = credit/MICROS_PER_SECOND;
+      if (_transferTally > newBytesAvailable)
+      {
+         _transferTally -= (uint32) newBytesAvailable;
+         _leftoverCredit = credit%MICROS_PER_SECOND;  // remember the fractional byte, so that frequent calls to this method won't lose it
+      }
+      else
+      {
+         _transferTally  = 0;
+         _leftoverCredit = 0;
+      }
    }
    else _transferTally = MUSCLE_NO_LIMIT;  // disable all writing by pretending we just wrote a whole lot
 }
