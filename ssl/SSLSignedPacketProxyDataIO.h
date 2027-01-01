@@ -131,7 +131,27 @@ public:
      */
    status_t SetPreSharedKey(const ConstByteBufferRef & preSharedKeyData, bool enableTransmit=true, bool enableReceive=true);
 
+   /** Set whether we should accept incoming packets tagged with our own sender ID, if we receive them.  Default state is false.
+     * @param acceptReflectedPackets true to accept packets that we ourselves sent, or false to silently drop them.
+     */
+   void SetAcceptReflectedPackets(bool acceptReflectedPackets) {_acceptReflectedPackets = acceptReflectedPackets;}
+
+   /** Returns true if we will accept incoming packets tagged with our own sender ID. */
+   bool IsSetAcceptReflectedPackets() const {return _acceptReflectedPackets;}
+
+   /** Sets the maximum number of senders we will track simultaneously.  If we hear from more than this many senders
+     * we will start evicting records from whichever senders have been idle the longest, in order to keep memory usage reasonable.
+     * @param maxNumSenders the maximum number of senders to track simultaneously, or MUSCLE_NO_LIMIT if you don't want any limit.  Default value is 4096.
+     * @note a small record (two uint64s: sender ID and largest packet ID) is retained for each evicted sender, so that its old packets can't be
+     *       replayed.  Therefore memory usage can still grow (slowly) as new senders are heard from.
+     */
+   void SetMaxSimultaneousSenders(uint32 maxNumSenders) {_maxSessions = maxNumSenders;}
+
+   /** Returns the maximum number of senders we will track simultaneously.  Default value is 4096. */
+   uint32 GetMaxSimultaneousSenders() const {return _maxSessions;}
+
    MUSCLE_NODISCARD virtual uint32 GetMaximumPacketSize() const;
+
    virtual io_status_t Read(void * buffer, uint32 size) {return ReadAux(buffer, size, NULL);}
    virtual io_status_t Write(const void * buffer, uint32 size);
    virtual io_status_t ReadFrom(void * buffer, uint32 size, IPAddressAndPort & retPacketSource) {return ReadAux(buffer, size, &retPacketSource);}
@@ -145,14 +165,25 @@ private:
       /** Constructor
         * @param bitmap should be a ByteBuffer that we will use as a running bitmap to determine which packet IDs we have seen recently
         * @param firstReceivedPacketID the ID of the received packet that caused this ReceivedPacketIDsWindow object to be created
+        * @param optLargestPreEvictionPacketID if non-NULL, points to the largest ID this sender had sent us before it was previously evicted.
         */
-      ReceivedPacketIDsWindow(const ByteBufferRef & bitmap, uint64 firstReceivedPacketID);
+      ReceivedPacketIDsWindow(const ByteBufferRef & bitmap, uint64 firstReceivedPacketID, const uint64 * optLargestPreEvictionPacketID);
 
       /** Call this when a new, validated packet is received.
         * @param newPacketID the packet ID of the new packet
         * @returns true (and updates our internal state) if the packet is acceptable.  Return false if the packet was rejected.
         */
       bool MaybeAcceptPacket(uint64 newPacketID);
+
+      /** Returns the largest packet ID we ever accepted from our sender */
+      uint64 GetLargestAcceptedPacketID() const {return _largestAcceptedPacketID;}
+
+      /** Returns the smallest packet ID our tracked-packed-IDs-window currently contains a tracking-bit for */
+      uint64 GetSmallestPacketIDInWindow() const
+      {
+         const uint64 ws = GetWindowSize();
+         return (_largestAcceptedPacketID >= ws) ? (_largestAcceptedPacketID-(ws-1)) : 0;
+      }
 
    private:
       void SetBit(uint32 bitIndex, bool newBitValue)
@@ -179,31 +210,26 @@ private:
       // Note that (packetID) MUST be within our current window, or else we'll trigger an assertion failure
       uint32 GetBitIndexForPacketID(uint64 packetID) const
       {
-         MASSERT(muscleInRange(packetID, GetSmallestPacketIDInWindow(), _largestReceivedPacketID), "GetBitIndexForPacketID():  packetID wasn't in the window");
+         MASSERT(muscleInRange(packetID, GetSmallestPacketIDInWindow(), _largestAcceptedPacketID), "GetBitIndexForPacketID():  packetID wasn't in the window");
 
          const uint32 windowSize = GetWindowSize();
-         return ((packetID-_largestReceivedPacketID)+_largestPacketIDBitIndex+windowSize)%windowSize;
+         return ((packetID-_largestAcceptedPacketID)+_largestPacketIDBitIndex+windowSize)%windowSize;
       }
 
       uint32 GetWindowSize() const {return (_bitmap()->GetNumBytes()*8);}
 
-      uint64 GetSmallestPacketIDInWindow() const
-      {
-         const uint64 ws = GetWindowSize();
-         return (_largestReceivedPacketID > ws) ? (_largestReceivedPacketID-(ws-1)) : 0;
-      }
-
       void ClearBitmap() {memset(_bitmap()->GetBuffer(), 0, _bitmap()->GetNumBytes());}
 
       ByteBufferRef _bitmap;
-      uint64 _largestReceivedPacketID;  // the largest Packet ID represented in our window
-      uint32 _largestPacketIDBitIndex;  // index of the bit in our bitmap that represents the state of (_largestReceivedPacketID)
+      uint64 _largestAcceptedPacketID;  // the largest Packet ID represented in our window
+      uint32 _largestPacketIDBitIndex;  // index of the bit in our bitmap that represents the state of (_largestAcceptedPacketID)
    };
    DECLARE_REFTYPES(ReceivedPacketIDsWindow);
 
    Hashtable<uint64, ReceivedPacketIDsWindowRef> _receivedPacketWindowBySenderID;
+   Hashtable<uint64, uint64> _evictedSenderIDToLargestReceivedPacketID;
 
-   ReceivedPacketIDsWindow * GetOrPutReceivedPacketIDsWindow(uint64 senderSessionID, uint64 senderPacketID);
+   ReceivedPacketIDsWindow * GetOrPutReceivedPacketIDsWindow(uint64 senderSessionID, uint64 senderPacketID, status_t & retVal);
 
    uint32 GetExpectedPacketSigningOverheadBytesCount(bool forOutput) const;
 
@@ -220,6 +246,9 @@ private:
    void ShutdownAux();
 
    const uint32 _receivedPacketIDWindowSize;
+
+   bool _acceptReflectedPackets;  // if true, we'll accept packets with our own sender ID.  If false, we'll drop them.
+   uint32 _maxSessions;
 
    bool _incomingContextIsHMAC;
    void * _incomingContext; // actually either of type EVP_MD_CTX or EVP_MAC_CTX, but I don't want to include OpenSSL headers from here, so

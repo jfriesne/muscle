@@ -34,8 +34,12 @@ static uint64 GetSecurePseudoRandomNumber64()
 
 static uint32 RoundUpToMultipleOfEight(uint32 val) {return ((val+7)/8)*8;}
 
+static const uint32 DEFAULT_MAX_SESSIONS = 4096;
+
 SSLSignedPacketProxyDataIO :: SSLSignedPacketProxyDataIO(uint32 receivedPacketIDWindowSize)
    : _receivedPacketIDWindowSize(RoundUpToMultipleOfEight(receivedPacketIDWindowSize))
+   , _acceptReflectedPackets(false)
+   , _maxSessions(DEFAULT_MAX_SESSIONS)
    , _incomingContextIsHMAC(false)
    , _incomingContext(NULL)
    , _publicKey(NULL)
@@ -51,6 +55,8 @@ SSLSignedPacketProxyDataIO :: SSLSignedPacketProxyDataIO(uint32 receivedPacketID
 SSLSignedPacketProxyDataIO :: SSLSignedPacketProxyDataIO(const PacketDataIORef & childRef, uint32 receivedPacketIDWindowSize)
    : ProxyDataIO(childRef)
    , _receivedPacketIDWindowSize(RoundUpToMultipleOfEight(receivedPacketIDWindowSize))
+   , _acceptReflectedPackets(false)
+   , _maxSessions(DEFAULT_MAX_SESSIONS)
    , _incomingContextIsHMAC(false)
    , _incomingContext(NULL)
    , _publicKey(NULL)
@@ -295,7 +301,7 @@ io_status_t SSLSignedPacketProxyDataIO :: ReadAux(void * buffer, uint32 size, IP
       const io_status_t vRet = ValidateIncomingSignedPacket(scratchBuf, subRet.GetByteCount());
       if (vRet.IsError())
       {
-         LogTime(MUSCLE_LOG_DEBUG, "SSLSignedPacketProxyDataIO::ReadAux(%p):  ValidateIncomingSignedPacket(" UINT32_FORMAT_SPEC ") from [%s] returned [%s]\n", this, subRet.GetByteCount(), optRetPacketSource?optRetPacketSource->ToString()():"???", vRet());
+         if (vRet != B_ACCESS_DENIED) LogTime(MUSCLE_LOG_DEBUG, "SSLSignedPacketProxyDataIO::ReadAux(%p):  ValidateIncomingSignedPacket(" UINT32_FORMAT_SPEC ") from [%s] returned [%s]\n", this, subRet.GetByteCount(), optRetPacketSource?optRetPacketSource->ToString()():"???", vRet());
          return (int32) 0;  // Validation failure isn't an I/O failure, so just drop the data and continue
       }
 
@@ -338,19 +344,38 @@ io_status_t SSLSignedPacketProxyDataIO :: WriteTo(const void * buffer, uint32 si
    else return ProxyDataIO::WriteTo(buffer, size, packetDest);
 }
 
-SSLSignedPacketProxyDataIO::ReceivedPacketIDsWindow * SSLSignedPacketProxyDataIO :: GetOrPutReceivedPacketIDsWindow(uint64 senderSessionID, uint64 senderPacketID)
+SSLSignedPacketProxyDataIO::ReceivedPacketIDsWindow * SSLSignedPacketProxyDataIO :: GetOrPutReceivedPacketIDsWindow(uint64 senderSessionID, uint64 senderPacketID, status_t & retVal)
 {
    ReceivedPacketIDsWindowRef * r = _receivedPacketWindowBySenderID.Get(senderSessionID);
    if (r) return r->GetItemPointer();
    else
    {
-      // demand-allocate
+      const uint64 * optLargestPreEvictionPacketID = _evictedSenderIDToLargestReceivedPacketID.Get(senderSessionID);
+      if ((optLargestPreEvictionPacketID)&&(senderPacketID <= *optLargestPreEvictionPacketID)) {retVal = B_ACCESS_DENIED; return NULL;}  // sorry dude, we remember you from before
+
+      // This silliness is just here so that (optLargestPreEvictionPacketID) won't dangle if the _evictedSenderIDToLargestReceivedPacketID.Put() call below reallocates the Hashtable's array
+      uint64 safetyDance = 0;
+      if (optLargestPreEvictionPacketID)
+      {
+         safetyDance = *optLargestPreEvictionPacketID;
+         optLargestPreEvictionPacketID = &safetyDance;
+      }
+
+      // demand-allocate a ReceivedPacketIDsWindow for this sender
       ByteBufferRef bitmap = GetByteBufferFromPool(_receivedPacketIDWindowSize/8);
-      if (bitmap() == NULL) return NULL;
+      if (bitmap() == NULL) {retVal = bitmap.GetStatus(); return NULL;}
 
-      ReceivedPacketIDsWindowRef newWindow(new ReceivedPacketIDsWindow(bitmap, senderPacketID));
-      if (_receivedPacketWindowBySenderID.Put(senderSessionID, newWindow).IsError()) return NULL;
+      while((_receivedPacketWindowBySenderID.HasItems())&&(_receivedPacketWindowBySenderID.GetNumItems() >= _maxSessions))  // while() instead of if() because someone might have called SetMaxSimultaneousSenders() to make it smaller
+      {
+         uint64 evictedSessionID = 0;
+         ReceivedPacketIDsWindowRef evictedWindowRef;
+         if (_receivedPacketWindowBySenderID.RemoveFirst(evictedSessionID, evictedWindowRef).IsOK()) (void) _evictedSenderIDToLargestReceivedPacketID.Put(evictedSessionID, evictedWindowRef()->GetLargestAcceptedPacketID());
+      }
 
+      ReceivedPacketIDsWindowRef newWindow(new ReceivedPacketIDsWindow(bitmap, senderPacketID, optLargestPreEvictionPacketID));
+      if (_receivedPacketWindowBySenderID.Put(senderSessionID, newWindow).IsError(retVal)) return NULL;
+
+      (void) _evictedSenderIDToLargestReceivedPacketID.Remove(senderSessionID);  // no point keeping this when we have a full window for him now
       return newWindow();
    }
 }
@@ -441,16 +466,19 @@ io_status_t SSLSignedPacketProxyDataIO :: ValidateIncomingSignedPacket(const uin
 
 io_status_t SSLSignedPacketProxyDataIO :: ValidateIncomingSignedPacketAux(const uint8 * buffer, uint32 numPayloadBytes)
 {
+   DataUnflattener signedUnflat(buffer+numPayloadBytes, SIGNED_TRAILER_SIZE);
+   const uint64 senderSessionID = signedUnflat.ReadInt64();
+   const uint64 senderPacketID  = signedUnflat.ReadInt64();
+   if ((_acceptReflectedPackets == false)&&(senderSessionID == _outgoingSessionID)) return B_ACCESS_DENIED;
+
    if (_receivedPacketIDWindowSize > 0)
    {
-      DataUnflattener signedUnflat(buffer+numPayloadBytes, SIGNED_TRAILER_SIZE);
-      const uint64 senderSessionID = signedUnflat.ReadInt64();
-      const uint64 senderPacketID  = signedUnflat.ReadInt64();
+      status_t r;
+      ReceivedPacketIDsWindow * rpw = GetOrPutReceivedPacketIDsWindow(senderSessionID, senderPacketID, r);
+      if (rpw == NULL) return r;
 
-      ReceivedPacketIDsWindow * rpw = GetOrPutReceivedPacketIDsWindow(senderSessionID, senderPacketID);
-      if (rpw == NULL) return B_OUT_OF_MEMORY;
-
-      if (rpw->MaybeAcceptPacket(senderPacketID) == false) return (int32)0;  // mitigation against duplicate packet IDs and replay attacks
+      if (rpw->MaybeAcceptPacket(senderPacketID)) (void) _receivedPacketWindowBySenderID.MoveToBack(senderSessionID);  // moving to back keeps it safe from eviction
+                                             else return (int32)0;  // mitigation against duplicate packet IDs and replay attacks
    }
 
    return (int32) numPayloadBytes;  // success!
@@ -534,34 +562,39 @@ status_t SSLSignedPacketProxyDataIO :: GenerateSignedOutputDataAux(const uint8 *
    return B_SSL_ERROR;
 }
 
-SSLSignedPacketProxyDataIO :: ReceivedPacketIDsWindow :: ReceivedPacketIDsWindow(const ByteBufferRef & bitmap, uint64 firstReceivedPacketID)
+SSLSignedPacketProxyDataIO :: ReceivedPacketIDsWindow :: ReceivedPacketIDsWindow(const ByteBufferRef & bitmap, uint64 firstReceivedPacketID, const uint64 * optLargestPreEvictionPacketID)
    : _bitmap(bitmap)
-   , _largestReceivedPacketID(firstReceivedPacketID)
+   , _largestAcceptedPacketID(firstReceivedPacketID)
    , _largestPacketIDBitIndex(0)
 {
    ClearBitmap();
-   // deliberately not calling SetBit(GetBitIndexForPacketID(_largestReceivedPacketID), true) here because the code that constructed us will call MaybeAcceptPacket(firstReceivedPacketID) right after this
+
+   if (optLargestPreEvictionPacketID)
+   {
+      // Don't allow a sender to resend old packets just because he'd previously been evicted
+      for (uint64 i=GetSmallestPacketIDInWindow(); i<=*optLargestPreEvictionPacketID; i++) SetBit(GetBitIndexForPacketID(i), true);
+   }
+
+   // deliberately not calling SetBit(GetBitIndexForPacketID(_largestAcceptedPacketID), true) here because the code that constructed us will call MaybeAcceptPacket(firstReceivedPacketID) right after this
 }
 
 bool SSLSignedPacketProxyDataIO :: ReceivedPacketIDsWindow :: MaybeAcceptPacket(uint64 newPacketID)
 {
-   if (newPacketID > _largestReceivedPacketID)
+   if (newPacketID > _largestAcceptedPacketID)
    {
       // advance our window, and accept the packet
-      const uint64 advanceBy = (newPacketID - _largestReceivedPacketID);
-
-      if (advanceBy >= GetWindowSize()) ClearBitmap(); // Oops, this blows our entire window, so we might as well just reset
+      const uint64 advanceBy  = (newPacketID - _largestAcceptedPacketID);
+      const uint32 windowSize = GetWindowSize();
+      if (advanceBy >= windowSize) ClearBitmap(); // Oops, this blows our entire window, so we might as well just reset
       else
       {
-         // zero out the oldest bits, whose meaning we are re-assigning
-         const uint64 smallestPacketID = GetSmallestPacketIDInWindow();
-         for (uint64 i=0; i<advanceBy; i++) SetBit(GetBitIndexForPacketID(smallestPacketID+i), false);
-
-         _largestPacketIDBitIndex = (_largestPacketIDBitIndex + advanceBy) % GetWindowSize();
+         // zero out the bits whose association with a packet ID has changed
+         for (uint64 i=1; i<=advanceBy; i++) SetBit((uint32)((_largestPacketIDBitIndex+i)%windowSize), false);
+         _largestPacketIDBitIndex = (_largestPacketIDBitIndex + advanceBy) % windowSize;
       }
 
-      _largestReceivedPacketID = newPacketID;
-      SetBit(GetBitIndexForPacketID(_largestReceivedPacketID), true);
+      _largestAcceptedPacketID = newPacketID;
+      SetBit(GetBitIndexForPacketID(_largestAcceptedPacketID), true);
    }
    else
    {

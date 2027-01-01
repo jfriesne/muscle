@@ -24,6 +24,12 @@ key:  - new feature
      Message nesting in the received flattened-Message buffer.
    - Added a CopyCredentialsFrom() convenience method to the SSLSocketDataIO class.
    - Added a GetPrivateKey() accessor method to the SSLSocketDataIO class.
+   - Added SetMaxSimultaneousSenders() and SetAcceptReflectedPackets()
+     methods to the SSLSignedPacketProxyDataIO class.
+   o SSLSignedPacketProxyDataIO now drops packets that it sent itself,
+     unless SetAcceptReflectedPackets(true) has been called.
+   o SSLSignedPacketProxyDataIO now evicts the tracking-records of the
+     longest-idle senders when tracking more than 4096 senders.
    o Calling Message::FindFlat(someByteBufferRef) now successfully populates the
      ByteBufferRef with the held FlatCountable object's flattened bytes, instead
      of returning B_TYPE_MISMATCH.
@@ -103,6 +109,8 @@ key:  - new feature
      and pre-shared-key login credentials to the new session.
    * Added PODHashFunctor specializations for float and double types,
      that know to hash -0.0f and +0.0f to the same value.
+   * Fixed SSLSignedPacketProxyDataIO to not throw an assertion failure
+     upon receiving packets with IDs around zero.
 
 9.94 - Released 10/22/2026
    - Moved the SSL-specific classes out of dataio and iogateway and into
