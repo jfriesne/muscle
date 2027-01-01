@@ -60,7 +60,7 @@ status_t StringMatcher :: SetPattern(const String & s, bool isSimple)
    _flags.SetBit(STRINGMATCHER_FLAG_SIMPLE, isSimple);
 
    bool onlyWildcardCharsAreCommas = false;
-   _flags.SetBit(STRINGMATCHER_FLAG_CANMATCHMULTIPLEVALUES, isSimple?CanWildcardStringMatchMultipleValues(_pattern, &onlyWildcardCharsAreCommas):HasRegexTokens(_pattern));
+   _flags.SetBit(STRINGMATCHER_FLAG_CANMATCHMULTIPLEVALUES, isSimple ? CanWildcardStringMatchMultipleValues(_pattern, &onlyWildcardCharsAreCommas) : HasRegexTokens(_pattern, true));
 
    const char * str = _pattern();
    String regexPattern;
@@ -238,13 +238,26 @@ void StringMatcher :: SwapContents(StringMatcher & withMe) MUSCLE_NOEXCEPT
    muscleSwap(_ranges,  withMe._ranges);
 }
 
-bool IsRegexToken(char c, bool isFirstCharInString)
+bool IsRegexToken(char c)
 {
    switch(c)
    {
       // muscle 2.50:  fixed to match exactly the chars specified in muscle/regex/regex/regcomp.c
+      case '[': case ']': case '*': case '?': case '\\': case ',': case '|': case '(': case ')': case '.':
+      case '=': case '^': case '+': case '$': case '{':  case '}': // note:  deliberately not including ':' and '-'
+        return true;
+
+      default:
+         return false;
+   }
+}
+
+bool IsSimplePatternToken(char c, bool isFirstCharInString)
+{
+   switch(c)
+   {
       case '[': case ']': case '*': case '?': case '\\': case ',': case '|': case '(': case ')':
-      case '=': case '^': case '+': case '$': case '{':  case '}': // note:  deliberately not including ':' or '-'
+      case '=': case '^': case '+': case '$': case '{':  case '}': // note:  deliberately not including '.', ':', and '-'
         return true;
 
       case '<': case '~':   // these chars are only special if they are the first character in the string
@@ -262,10 +275,27 @@ String EscapeRegexTokens(const String & s, const char * optTokens)
    const char * str = s.Cstr();
 
    String ret;
+   while(*str)
+   {
+     if (optTokens ? (strchr(optTokens, *str) != NULL) : IsRegexToken(*str)) ret += '\\';
+     ret += *str;
+     str++;
+   }
+   return ret;
+}
+
+String EscapeSimplePatternTokens(const String & s, const char * optTokens)
+{
+   TCHECKPOINT;
+
+   const char * str = s.Cstr();
+   if (str[0] == '`') return EscapeRegexTokens(str, optTokens).WithPrefix('`');
+
+   String ret;
    bool isFirst = true;
    while(*str)
    {
-     if (optTokens ? (strchr(optTokens, *str) != NULL) : IsRegexToken(*str, isFirst)) ret += '\\';
+     if (optTokens ? (strchr(optTokens, *str) != NULL) : IsSimplePatternToken(*str, isFirst)) ret += '\\';
      isFirst = false;
      ret += *str;
      str++;
@@ -288,17 +318,16 @@ String RemoveEscapeChars(const String & s)
    return ret;
 }
 
-bool HasRegexTokens(const char * str)
+bool HasRegexTokens(const char * str, bool escapedCharsDontCount)
 {
-   bool isFirst = true;
+   bool lastWasEscape = false;
    while(*str)
    {
-      if (IsRegexToken(*str, isFirst)) return true;
-      else
-      {
-         str++;
-         isFirst = false;
-      }
+      const char c = *str;
+      const bool isEscape = ((escapedCharsDontCount)&&(c == '\\'));
+      if ((lastWasEscape == false)&&(isEscape == false)&&(IsRegexToken(c))) return true;
+                                                                       else str++;
+      lastWasEscape = ((isEscape)&&(lastWasEscape == false));
    }
    return false;
 }
@@ -306,7 +335,7 @@ bool HasRegexTokens(const char * str)
 bool CanWildcardStringMatchMultipleValues(const char * str, bool * optRetOnlySpecialCharIsCommas)
 {
    if (optRetOnlySpecialCharIsCommas) *optRetOnlySpecialCharIsCommas = false;  // default
-   if (str[0] == '`') return true;  // Backtick prefix means what follows is a regex, so we'll assume it can match multiple items
+   if (str[0] == '`') return HasRegexTokens(str+1, true);  // Backtick prefix means what follows is a regex
 
    bool sawComma          = false;
    bool prevCharWasEscape = false;
@@ -314,7 +343,7 @@ bool CanWildcardStringMatchMultipleValues(const char * str, bool * optRetOnlySpe
    while(*s)
    {
       const bool isEscape = ((*s == '\\')&&(prevCharWasEscape == false));
-      if ((isEscape == false)&&(*s != '-')&&(prevCharWasEscape == false)&&(IsRegexToken(*s, (s==str))))
+      if ((isEscape == false)&&(*s != '-')&&(prevCharWasEscape == false)&&(IsSimplePatternToken(*s, (s==str))))
       {
          if ((*s == ',')&&(optRetOnlySpecialCharIsCommas != NULL)) sawComma = true;
                                                               else return true;

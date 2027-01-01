@@ -200,7 +200,7 @@ void BrowserWindow :: SetNodeSubscribed(const String & nodePath, bool isSubscrib
       else
       {
          MessageRef unsubMsg = GetMessageFromPool(PR_COMMAND_REMOVEPARAMETERS);
-         (void) unsubMsg()->AddString(PR_NAME_KEYS, EscapeRegexTokens(subscribePath).WithPrepend("SUBSCRIBE:"));
+         (void) unsubMsg()->AddString(PR_NAME_KEYS, EscapeSimplePatternTokens(subscribePath).WithPrepend("SUBSCRIBE:"));
          LogTime(MUSCLE_LOG_INFO, "BrowserWindow %p unsubscribed from path [%s]\n", this, subscribePath());
          (void) _subscriptions.Remove(subscribePath);
 

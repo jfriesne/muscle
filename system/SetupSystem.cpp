@@ -2811,7 +2811,7 @@ void OutputPrinter :: printf(const char * fmt, ...) const
                putsAux(heapBuf, muscleMin((uint32)numChars2, (uint32)(heapBufSize-1)));
             }
 
-            free(heapBuf);
+            muscleFree(heapBuf);
          }
          else MWARN_OUT_OF_MEMORY;
       }

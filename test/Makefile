@@ -50,7 +50,7 @@ LIBS =  -lpthread
 #CXXFLAGS += -fsanitize=address,undefined -g
 #LFLAGS   += -fsanitize=address,undefined
 
-EXECUTABLES = testhashtable testmini testfilepathinfo testmicro testmessage testclone testzip testtar testrefcount testqueue teststringtokenizer testtuple testgateway testudp testsocketmultiplexer testpackettunnel testpacketio teststatus teststring testbitchord testhashcodes testbytebuffer testmatchfiles testparsefile testtime testtimeunitconversions testendian testsysteminfo testregex testnagle testresponse testqueryfilter testtypedefs testserial testpulsenode testnetconfigdetect testnetutil testpool testatomicvalue testbatchguard testthread testserverthread testreaderwritermutex testthreadpool testobjectpool testchildprocess testsharedmem
+EXECUTABLES = testhashtable testmini testfilepathinfo testmicro testmessage testclone testzip testtar testrefcount testqueue teststringtokenizer testtuple testgateway testudp testsocketmultiplexer testpackettunnel testpacketio teststatus teststring testbitchord testhashcodes testbytebuffer testmatchfiles testparsefile testtime testtimeunitconversions testendian testsysteminfo testregex testsimplepattern testnagle testresponse testqueryfilter testtypedefs testserial testpulsenode testnetconfigdetect testnetutil testpool testatomicvalue testbatchguard testthread testserverthread testreaderwritermutex testthreadpool testobjectpool testchildprocess testsharedmem
 
 REGEXOBJS =
 ZLIBOBJS = adler32.o deflate.o trees.o zutil.o inflate.o inftrees.o inffast.o crc32.o compress.o gzclose.o gzread.o gzwrite.o gzlib.o
@@ -223,6 +223,9 @@ testgateway : $(STDOBJS) Message.o AbstractMessageIOGateway.o MessageIOGateway.o
 	$(CXX) $(LFLAGS) -o $@ $^ $(LIBS)
 
 testregex : $(STDOBJS) testregex.o String.o StackTrace.o SysLog.o SetupSystem.o ByteBuffer.o $(REGEXOBJS)
+	$(CXX) $(LFLAGS) -o $@ $^ $(LIBS)
+
+testsimplepattern : $(STDOBJS) testsimplepattern.o String.o StackTrace.o SysLog.o SetupSystem.o ByteBuffer.o $(REGEXOBJS)
 	$(CXX) $(LFLAGS) -o $@ $^ $(LIBS)
 
 testudp : $(STDOBJS) Message.o AbstractMessageIOGateway.o MessageIOGateway.o PlainTextMessageIOGateway.o RawDataMessageIOGateway.o String.o testudp.o MiscUtilityFunctions.o StackTrace.o SysLog.o PulseNode.o SetupSystem.o ByteBuffer.o ZLibCodec.o SetupSystem.o StdinDataIO.o FileDescriptorDataIO.o

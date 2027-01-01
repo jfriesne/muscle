@@ -203,8 +203,6 @@ StringMatcherRef GetStringMatcherFromPool();
   */
 StringMatcherRef GetStringMatcherFromPool(const String & matchString, bool isSimpleFormat = true);
 
-// Some regular expression utility functions
-
 /** Returns (str), except the returned string has a backslash inserted in front of any char in (str)
  *  that is "special" to the regex pattern matching.
  *  @param str The string to check for special regex chars.
@@ -215,19 +213,50 @@ StringMatcherRef GetStringMatcherFromPool(const String & matchString, bool isSim
  */
 String EscapeRegexTokens(const String & str, const char * optTokens = NULL);
 
-/** This does essentially the opposite of EscapeRegexTokens():  It removes from the string
-  * any backslashes that are not immediately preceded by another backslash.
+/** Returns (str), except the returned string has a backslash inserted in front of any char in (str)
+ *  that is "special" to the simple pattern matching.
+ *  @param str The string to check for simple-pattern-matching special chars.
+ *  @param optTokens If non-NULL, only characters in this string will be treated as wildcard tokens
+ *                   and escaped.  If left as NULL (the default), then the standard set of wildcard
+ *                   tokens will be escaped.
+ *  @returns the modified String with escaped regex chars
+ */
+String EscapeSimplePatternTokens(const String & str, const char * optTokens = NULL);
+
+/** This does essentially the opposite of EscapeRegexTokens() or EscapeSimplePatternTokens():
+  * It removes from the string any backslashes that are not immediately preceded by another backslash.
   */
 String RemoveEscapeChars(const String & str);
 
+/** Returns true iff (c) is a regular-expression "special" char as far as StringMatchers (in regex mode) are concerned.
+ *  @param c an ASCII char
+ *  @return true iff (c) is a special regex char.
+ */
+MUSCLE_NODISCARD bool IsRegexToken(char c);
+
 /** Returns true iff any "special" chars are found in (str).
  *  @param str The string to check for special regex chars.
+ *  @param escapedCharsDontCount if true, then regex characters that are immediately preceded by a backslash
+ *                               won't cause this function to return true.
  *  @return True iff any special regex chars were found in (str).
  */
-MUSCLE_NODISCARD bool HasRegexTokens(const char * str);
+MUSCLE_NODISCARD bool HasRegexTokens(const char * str, bool escapedCharsDontCount);
 
-/** As above, but takes a String object instead of a (const char *) */
-MUSCLE_NODISCARD inline bool HasRegexTokens(const String & str) {return HasRegexTokens(str());}
+/** As above, but takes a String object instead of a (const char *)
+ *  @param str The string to check for special regex chars.
+ *  @param escapedCharsDontCount if true, then regex characters that are immediately preceded by a backslash
+ *                               won't cause this function to return true.
+ *  @return True iff any special regex chars were found in (str).
+ */
+MUSCLE_NODISCARD inline bool HasRegexTokens(const String & str, bool escapedCharsDontCount) {return HasRegexTokens(str(), escapedCharsDontCount);}
+
+/** Returns true iff (c) is a simple-pattern-matching "special" char as far as StringMatchers are concerned.
+ *  @param c an ASCII char
+ *  @param isFirstCharInString true iff (c) is the first char in a pattern string.  (important because
+ *                                  StringMatchers recognize certain chars as special only if they are the first in the string)
+ *  @return true iff (c) is a special simple-pattern-matching char.
+ */
+MUSCLE_NODISCARD bool IsSimplePatternToken(char c, bool isFirstCharInString);
 
 /** Returns true iff the specified wild card pattern string can match more than one possible value-string.
  *  @param str The pattern string to check
@@ -240,14 +269,6 @@ MUSCLE_NODISCARD bool CanWildcardStringMatchMultipleValues(const char * str, boo
 
 /** As above, but takes a String object instead of a (const char *) */
 MUSCLE_NODISCARD inline bool CanWildcardStringMatchMultipleValues(const String & str, bool * optRetIsCommasOnly = NULL) {return CanWildcardStringMatchMultipleValues(str(), optRetIsCommasOnly);}
-
-/** Returns true iff (c) is a regular expression "special" char as far as StringMatchers are concerned.
- *  @param c an ASCII char
- *  @param isFirstCharInString true iff (c) is the first char in a pattern string.  (important because
- *                                  StringMatchers recognize certain chars as special only if they are the first in the string)
- *  @return true iff (c) is a special regex char.
- */
-MUSCLE_NODISCARD bool IsRegexToken(char c, bool isFirstCharInString);
 
 /** Given a regular expression, makes it case insensitive by
  *  replacing every occurance of a letter with a upper-lower combo,

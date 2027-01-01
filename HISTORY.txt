@@ -30,6 +30,13 @@ key:  - new feature
      to match its counterpart in the ReflectServer class.
    - Added methods to the EmscriptenWebSocketDataIO class to control whether
      it should receive text, binary data, or both.
+   - Added an IsSimplePatternToken() function to StringMatcher.{cpp,h} to make
+     the distinction between simple-globbing semantics and regex semantics clearer.
+   - Added an EscapeSimplePatternTokens() function to StringMatcher.{cp,h} to
+     make the distinction between simple-globbing semantics and regex semantics clearer.
+   - Added testsimplepattern.cpp to complement testregex.cpp.
+   o IsRegexToken() now returns true for '.', as dots are single-char regex wildcards.
+   o Added a (escapedCharsDontCount) boolean argument to HasRegexTokens().
    o SSLSignedPacketProxyDataIO now drops packets that it sent itself,
      unless SetAcceptReflectedPackets(true) has been called.
    o SSLSignedPacketProxyDataIO now evicts the tracking-records of the

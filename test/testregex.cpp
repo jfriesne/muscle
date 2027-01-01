@@ -7,7 +7,7 @@
 
 using namespace muscle;
 
-// Just some quick testing of the StringMatcher class...
+// Just some quick testing of the StringMatcher class's regex-matching ability
 int main(int argc, char ** argv)
 {
    CompleteSetupSystem css;
@@ -18,9 +18,9 @@ int main(int argc, char ** argv)
       return 5;
    }
 
-   StringMatcher sm(argv[1]);
-   printf("Testing pattern: \"%s\"%s\n", argv[1], sm.IsPatternUnique()?" (UNIQUE)":"");
-   for (int i=2; i<argc; i++) printf("String [%s] %s the pattern.\n", argv[i], sm.Match(argv[i]) ? "matches" : "does not match");
+   StringMatcher sm(argv[1], false); // false==regex
+   printf("Testing regex: \"%s\"%s\n", argv[1], sm.IsPatternUnique()?" (UNIQUE)":"");
+   for (int i=2; i<argc; i++) printf("String [%s] %s the regex.\n", argv[i], sm.Match(argv[i]) ? "matches" : "does not match");
 
    return(0);
 }

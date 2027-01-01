@@ -2,6 +2,7 @@
 #include "iogateway/PlainTextMessageIOGateway.h"
 #include "reflector/StorageReflectSession.h"
 #include "reflector/ReflectServer.h"
+#include "regex/StringMatcher.h"
 #include "system/MessageTransceiverThread.h"
 #include "system/SetupSystem.h"  // for CompleteSetupSystem
 #include "syslog/SysLog.h"       // for SetConsoleLogLevel()
@@ -58,15 +59,15 @@ static MessageRef ParseStdinCommand(const String & stdinCommand)
          else
          {
             LogTime(MUSCLE_LOG_INFO, "Sending PR_COMMAND_SETDATA to set node at subpath [%s] to contain a Message containing data string [%s]\n", pathArg(), dataArg());
-            if (HasRegexTokens(pathArg)) LogTime(MUSCLE_LOG_WARNING, "Note: PR_COMMAND_SETDATA won't do pattern-matching on wildcard chars; rather they will become literal chars in the node-path!\n");
+            if (CanWildcardStringMatchMultipleValues(pathArg)) LogTime(MUSCLE_LOG_WARNING, "Note: PR_COMMAND_SETDATA won't do pattern-matching on wildcard chars; rather they will become literal chars in the node-path!\n");
 
-             MessageRef dataPayloadMsg = GetMessageFromPool();
-             MRETURN_ON_ERROR(dataPayloadMsg()->AddString("User String", dataArg));
+            MessageRef dataPayloadMsg = GetMessageFromPool();
+            MRETURN_ON_ERROR(dataPayloadMsg()->AddString("User String", dataArg));
 
-             MessageRef setDataMsg = GetMessageFromPool(PR_COMMAND_SETDATA);
-             MRETURN_ON_ERROR(setDataMsg()->AddMessage(pathArg, dataPayloadMsg));
+            MessageRef setDataMsg = GetMessageFromPool(PR_COMMAND_SETDATA);
+            MRETURN_ON_ERROR(setDataMsg()->AddMessage(pathArg, dataPayloadMsg));
 
-             return setDataMsg;
+            return setDataMsg;
          }
       }
       else LogTime(MUSCLE_LOG_INFO, "Usage Example:  set my_node_dir/my_node_file = some text to put in the node\n");
