@@ -81,7 +81,7 @@ bool EmscriptenAsyncCallback :: AsyncCallbackStub :: AsyncCallback()
          _callbackTime = MUSCLE_TIME_NEVER;
          _master->AsyncCallback(schedTime);
       }
-      else if (HasCallbackAtOrBefore(_callbackTime) == false)
+      else if ((_callbackTime != MUSCLE_TIME_NEVER)&&(HasCallbackAtOrBefore(_callbackTime) == false))
       {
          const status_t r = ScheduleCallback(_callbackTime);
          if (r.IsError()) LogTime(MUSCLE_LOG_ERROR, "EmscriptenAsyncCallback::AsyncCallback():  ScheduleCallback(" UINT64_FORMAT_SPEC ") returned [%s]\n", _callbackTime, r());

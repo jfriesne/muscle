@@ -28,6 +28,8 @@ key:  - new feature
      methods to the SSLSignedPacketProxyDataIO class.
    - ServerComponent::GetFactory() now takes an optional second argument,
      to match its counterpart in the ReflectServer class.
+   - Added methods to the EmscriptenWebSocketDataIO class to control whether
+     it should receive text, binary data, or both.
    o SSLSignedPacketProxyDataIO now drops packets that it sent itself,
      unless SetAcceptReflectedPackets(true) has been called.
    o SSLSignedPacketProxyDataIO now evicts the tracking-records of the
@@ -122,6 +124,9 @@ key:  - new feature
      efficient and more accurate at low bit rates.
    * Updated DataNode::PutChild() to handle replacement of existing children
      more gracefully.
+   * Fixed WillUnsignedAddOverflow() to return accurate results even in the
+     face of implicit type-promotion of small integer types.
+   * Fixed a potential CPU spin in the EmscriptenWebSocketDataIO class.
 
 9.94 - Released 10/22/2026
    - Moved the SSL-specific classes out of dataio and iogateway and into

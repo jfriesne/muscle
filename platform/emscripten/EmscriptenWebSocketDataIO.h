@@ -30,6 +30,9 @@ public:
 
    /** Constructor
      * @param emSockRef Reference to an EmscriptenWebSocket (e.g. as previously created by CreateClientWebSocket()) for this DataIO to use.
+     *                  Note that if the call to CreateClientWebSocket() was made on any EmscriptenWebSocketWatcher than this object,
+     *                  then read-data-ready events will be called on that object rather than this EmscriptenWebSocketDataIO, which will
+     *                  likely have the effect of making this EmscriptenWebSocketDataIO write-only.
      * @param optSession if non-NULL, we will make callbacks on this session when we receive callbacks from the EmscriptenWebSocket.
      * @param optAsyncCallback if non-NULL, we will schedule callbacks on this to handle the I/O for us
      */
@@ -50,6 +53,24 @@ public:
    /** Returns a reference to the EmscriptenWebSocket we are holding internally */
    const EmscriptenWebSocketRef & GetEmscriptenSocket() const {return _emSockRef;}
 
+   /** Sets whether this object should ignore incoming data that is flagged as textual.
+     * Default state is true (since EmscriptenWebSocketDataIO is primarily intended for use with binary data)
+     * @param ignoreIncomingText whether or not we should ignore incoming text.
+     */
+   void SetIgnoreIncomingText(bool ignoreIncomingText) {_ignoreIncomingText = ignoreIncomingText;}
+
+   /** Returns true iff we are set to ignore incoming text-data */
+   bool IsIgnoreIncomingText() const {return _ignoreIncomingText;}
+
+   /** Sets whether this object should ignore incoming data that is flagged as non-textual/binary.
+     * Default state is false (since EmscriptenWebSocketDataIO is primarily intended for use with binary data)
+     * @param ignoreIncomingBinary whether or not we should ignore incoming binary.
+     */
+   void SetIgnoreIncomingBinary(bool ignoreIncomingBinary) {_ignoreIncomingBinary = ignoreIncomingBinary;}
+
+   /** Returns true iff we are set to ignore incoming binary-data */
+   bool IsIgnoreIncomingBinary() const {return _ignoreIncomingBinary;}
+
 private:
    EmscriptenWebSocketRef _emSockRef;
    ConstSocketRef _sockRef;  // points to the same object as (_emSockRef); here solely for convenience
@@ -57,6 +78,8 @@ private:
    AbstractReflectSession  * _optSession;
    EmscriptenAsyncCallback * _optAsyncCallback;
 
+   bool _ignoreIncomingText;
+   bool _ignoreIncomingBinary;
    Hashtable<ByteBufferRef, uint32> _receivedData;  // buffer -> bytes already read
 
 #if defined(__EMSCRIPTEN__)

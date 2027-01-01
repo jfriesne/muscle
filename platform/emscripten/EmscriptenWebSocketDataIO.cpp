@@ -16,6 +16,8 @@ EmscriptenWebSocketDataIO :: EmscriptenWebSocketDataIO(const String & url, Abstr
    , _sockRef(_emSockRef())
    , _optSession(optSession)
    , _optAsyncCallback(optAsyncCallback)
+   , _ignoreIncomingText(true)
+   , _ignoreIncomingBinary(false)
 {
 #if !defined(__EMSCRIPTEN__)
    (void) _optAsyncCallback; // suppress compiler warning about member-variable not being used
@@ -28,6 +30,8 @@ EmscriptenWebSocketDataIO :: EmscriptenWebSocketDataIO(const EmscriptenWebSocket
    , _sockRef(_emSockRef())
    , _optSession(optSession)
    , _optAsyncCallback(optAsyncCallback)
+   , _ignoreIncomingText(true)
+   , _ignoreIncomingBinary(false)
 {
    // empty
 }
@@ -98,9 +102,12 @@ void EmscriptenWebSocketDataIO :: EmscriptenWebSocketConnectionOpened(Emscripten
 
 void EmscriptenWebSocketDataIO :: EmscriptenWebSocketMessageReceived(EmscriptenWebSocket & /*webSock*/, const uint8 * dataBytes, uint32 numDataBytes, bool isText)
 {
+   if ((isText)&&(numDataBytes > 0)&&(dataBytes[numDataBytes-1] == '\0')) numDataBytes--;    // no point sending Emscripten's NUL terminator byte to our caller
+   if ((numDataBytes == 0)||(isText ? _ignoreIncomingText : _ignoreIncomingBinary)) return;  // no point confusing our caller with a data type he wasn't expecting
+
    io_status_t ret;
 
-   if ((_optSession)&&(numDataBytes > 0)&&(isText == false))
+   if (_optSession)  // keep this if separate!
    {
       // Hopefully all the new data will be read synchronously, and we can avoid a data-copy here
       ByteBuffer tempBuf; tempBuf.AdoptBuffer(numDataBytes, const_cast<uint8 *>(dataBytes));
@@ -134,6 +141,12 @@ void EmscriptenWebSocketDataIO :: EmscriptenWebSocketMessageReceived(EmscriptenW
       else ret = B_OUT_OF_MEMORY;
 
       tempBuf.ReleaseBuffer();
+   }
+   else
+   {
+      // Just copy the received data into our table so that our caller can read it out via Read(), later
+      ByteBufferRef newBuf = GetByteBufferFromPool(numDataBytes, dataBytes);
+      if ((newBuf())&&(_receivedData.Put(newBuf, 0).IsOK())) ret += newBuf()->GetNumBytes();
    }
 
    // now that we've done our reading, schedule an iteration of the ReflectServer's

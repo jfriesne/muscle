@@ -2414,7 +2414,7 @@ template<typename T> MUSCLE_NODISCARD MUSCLE_CONSTEXPR bool WillUnsignedAddOverf
    static_assert(std::is_unsigned<T>::value, "WillUnsignedAddOverflow() requires that its arguments be unsigned");
    static_assert(std::is_integral<T>::value, "WillUnsignedAddOverflow() requires that its arguments be integral");
 #endif
-   return ((v1+v2) < v1);  // can only occur if there was an overflow
+   return ((T)(v1+v2) < v1);  // can only occur if there was an overflow (yes, the recast is necessary to avoid any effects of implicit type-promotion)
 }
 
 #ifndef MUSCLE_AVOID_CPLUSPLUS11
