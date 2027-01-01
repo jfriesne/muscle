@@ -275,8 +275,8 @@ void AbstractReflectSession :: AsyncConnectCompleted()
 #endif
 }
 
-void AbstractReflectSession :: SetInputPolicy(const AbstractSessionIOPolicyRef & newRef) {SetPolicyAux(_inputPolicyRef, _maxInputChunk, newRef, true);}
-void AbstractReflectSession :: SetOutputPolicy(const AbstractSessionIOPolicyRef & newRef) {SetPolicyAux(_outputPolicyRef, _maxOutputChunk, newRef, true);}
+void AbstractReflectSession :: SetInputPolicy( const AbstractSessionIOPolicyRef & newRef) {SetPolicyAux( _inputPolicyRef,  _maxInputChunk, newRef, true);}
+void AbstractReflectSession :: SetOutputPolicy(const AbstractSessionIOPolicyRef & newRef) {SetPolicyAux(_outputPolicyRef, _maxOutputChunk, newRef, false);}
 void AbstractReflectSession :: SetPolicyAux(AbstractSessionIOPolicyRef & myRef, uint32 & chunk, const AbstractSessionIOPolicyRef & newRef, bool isInput)
 {
    TCHECKPOINT;

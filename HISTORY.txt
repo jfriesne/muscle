@@ -26,6 +26,8 @@ key:  - new feature
    - Added a GetPrivateKey() accessor method to the SSLSocketDataIO class.
    - Added SetMaxSimultaneousSenders() and SetAcceptReflectedPackets()
      methods to the SSLSignedPacketProxyDataIO class.
+   - ServerComponent::GetFactory() now takes an optional second argument,
+     to match its counterpart in the ReflectServer class.
    o SSLSignedPacketProxyDataIO now drops packets that it sent itself,
      unless SetAcceptReflectedPackets(true) has been called.
    o SSLSignedPacketProxyDataIO now evicts the tracking-records of the
@@ -111,6 +113,8 @@ key:  - new feature
      that know to hash -0.0f and +0.0f to the same value.
    * Fixed SSLSignedPacketProxyDataIO to not throw an assertion failure
      upon receiving packets with IDs around zero.
+   * Fixed a bug in StorageReflectSession::FindMatchingSession() that could
+     cause it to sometimes return the wrong result.
 
 9.94 - Released 10/22/2026
    - Moved the SSL-specific classes out of dataio and iogateway and into

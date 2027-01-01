@@ -639,7 +639,7 @@ MessageReceivedFromGateway(const MessageRef & msgRef, void * userData)
          case PR_COMMAND_ADDBANS: case PR_COMMAND_ADDREQUIRES:
             if (HasPrivilege(PR_PRIVILEGE_ADDBANS))
             {
-               ReflectSessionFactoryRef factoryRef = GetFactory(GetPort());
+               ReflectSessionFactoryRef factoryRef = GetFactory(GetPort(), GetLocalInterfaceAddress());
                if (factoryRef()) factoryRef()->MessageReceivedFromSession(*this, msgRef, NULL);
             }
             else BounceMessage(PR_RESULT_ERRORACCESSDENIED, msgRef);
@@ -648,7 +648,7 @@ MessageReceivedFromGateway(const MessageRef & msgRef, void * userData)
          case PR_COMMAND_REMOVEBANS: case PR_COMMAND_REMOVEREQUIRES:
             if (HasPrivilege(PR_PRIVILEGE_REMOVEBANS))
             {
-               ReflectSessionFactoryRef factoryRef = GetFactory(GetPort());
+               ReflectSessionFactoryRef factoryRef = GetFactory(GetPort(), GetLocalInterfaceAddress());
                if (factoryRef()) factoryRef()->MessageReceivedFromSession(*this, msgRef, NULL);
             }
             else BounceMessage(PR_RESULT_ERRORACCESSDENIED, msgRef);
@@ -969,10 +969,11 @@ void StorageReflectSession :: UpdateDefaultMessageRoute()
 class FindMatchingSessionsData
 {
 public:
-   FindMatchingSessionsData(Hashtable<const String *, AbstractReflectSessionRef> & results, uint32 maxResults)
+   FindMatchingSessionsData(Hashtable<const String *, AbstractReflectSessionRef> & results, uint32 maxResults, bool matchSelf)
       : _results(results)
       , _ret(B_NO_ERROR)
       , _maxResults(maxResults)
+      , _matchSelf(matchSelf)
    {
       // empty
    }
@@ -980,17 +981,18 @@ public:
    Hashtable<const String *, AbstractReflectSessionRef> & _results;
    status_t _ret;
    uint32 _maxResults;
+   bool _matchSelf;
 };
 
 AbstractReflectSessionRef StorageReflectSession :: FindMatchingSession(const String & nodePath, const ConstQueryFilterRef & filter, bool matchSelf) const
 {
    AbstractReflectSessionRef ret;
    Hashtable<const String *, AbstractReflectSessionRef> results;
-   if ((FindMatchingSessions(nodePath, filter, results, matchSelf, 1).IsOK())&&(results.HasItems())) ret = results.GetFirstValueWithDefault();
+   if ((FindMatchingSessions(nodePath, filter, results, matchSelf, 1).IsOK())&&(results.HasItems())) ret = *results.GetFirstValue();
    return ret;
 }
 
-status_t StorageReflectSession :: FindMatchingSessions(const String & nodePath, const ConstQueryFilterRef & filter, Hashtable<const String *, AbstractReflectSessionRef> & retSessions, bool includeSelf, uint32 maxResults) const
+status_t StorageReflectSession :: FindMatchingSessions(const String & nodePath, const ConstQueryFilterRef & filter, Hashtable<const String *, AbstractReflectSessionRef> & retSessions, bool matchSelf, uint32 maxResults) const
 {
    TCHECKPOINT;
 
@@ -1010,18 +1012,21 @@ status_t StorageReflectSession :: FindMatchingSessions(const String & nodePath, 
       NodePathMatcher matcher;
       if (matcher.PutPathString(s, filter).IsOK(ret))
       {
-         FindMatchingSessionsData data(retSessions, maxResults);
+         FindMatchingSessionsData data(retSessions, maxResults, matchSelf);
          (void) matcher.DoTraversal((PathMatchCallback)FindSessionsCallbackFunc, const_cast<StorageReflectSession*>(this), GetGlobalRoot(), true, &data);
          ret = data._ret;
       }
    }
-   else ret = retSessions.Put(GetSessions());
+   else
+   {
+      for (ConstHashtableIterator<const String *, AbstractReflectSessionRef> iter(GetSessions()); ((iter.HasData())&&(retSessions.GetNumItems() < maxResults)); iter++)
+         if ((matchSelf)||(iter.GetValue()() != this)) MRETURN_ON_ERROR(retSessions.Put(iter.GetKey(), iter.GetValue()));
+   }
 
-   if (includeSelf == false) (void) retSessions.Remove(&GetSessionIDString());
    return ret;
 }
 
-status_t StorageReflectSession :: SendMessageToMatchingSessions(const MessageRef & msgRef, const String & nodePath, const ConstQueryFilterRef & filter, bool includeSelf)
+status_t StorageReflectSession :: SendMessageToMatchingSessions(const MessageRef & msgRef, const String & nodePath, const ConstQueryFilterRef & filter, bool matchSelf)
 {
    TCHECKPOINT;
 
@@ -1038,13 +1043,13 @@ status_t StorageReflectSession :: SendMessageToMatchingSessions(const MessageRef
 
       NodePathMatcher matcher;
       MRETURN_ON_ERROR(matcher.PutPathString(s, filter));
-      void * sendMessageData[] = {const_cast<MessageRef *>(&msgRef), &includeSelf}; // gotta include the includeSelf param too, alas
+      void * sendMessageData[] = {const_cast<MessageRef *>(&msgRef), &matchSelf}; // gotta include the matchSelf param too, alas
       (void) matcher.DoTraversal((PathMatchCallback)SendMessageCallbackFunc, this, GetGlobalRoot(), true, sendMessageData);
       return B_NO_ERROR;
    }
    else
    {
-      BroadcastToAllSessions(msgRef, NULL, includeSelf);
+      BroadcastToAllSessions(msgRef, NULL, matchSelf);
       return B_NO_ERROR;
    }
 }
@@ -1255,12 +1260,12 @@ PassMessageCallback(DataNode & node, void * userData)
 
 int
 StorageReflectSession ::
-PassMessageCallbackAux(DataNode & node, const MessageRef & msgRef, bool includeSelfOkay)
+PassMessageCallbackAux(DataNode & node, const MessageRef & msgRef, bool matchSelfOkay)
 {
    TCHECKPOINT;
 
    StorageReflectSession * next = dynamic_cast<StorageReflectSession *>(GetSession(node.GetAncestorNode(NODE_DEPTH_SESSIONNAME, &node)->GetNodeName())());
-   if ((next)&&((next != this)||(includeSelfOkay))) next->MessageReceivedFromSession(*this, msgRef, &node);
+   if ((next)&&((next != this)||(matchSelfOkay))) next->MessageReceivedFromSession(*this, msgRef, &node);
    return NODE_DEPTH_SESSIONNAME; // This causes the traversal to immediately skip to the next session
 }
 
@@ -1274,11 +1279,12 @@ FindSessionsCallback(DataNode & node, void * userData)
 
    StorageReflectSession * next = dynamic_cast<StorageReflectSession *>(sref());
    FindMatchingSessionsData * data = static_cast<FindMatchingSessionsData *>(userData);
-   if ((next)&&(data->_results.Put(&next->GetSessionIDString(), sref).IsError(data->_ret)))
+   if (next)
    {
-      return -1;  // abort now
+      if (((data->_matchSelf)||(next != this))&&(data->_results.Put(&next->GetSessionIDString(), sref).IsError(data->_ret))) return -1;
+      return (data->_results.GetNumItems() == data->_maxResults) ? -1 : NODE_DEPTH_SESSIONNAME; // This causes the traversal to immediately skip to the next session
    }
-   else return (data->_results.GetNumItems() == data->_maxResults) ? -1 : NODE_DEPTH_SESSIONNAME; // This causes the traversal to immediately skip to the next session
+   else return NODE_DEPTH_SESSIONNAME;  // skip ahead to the next session
 }
 
 int

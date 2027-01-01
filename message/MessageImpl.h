@@ -222,8 +222,11 @@ public:
 protected:
    void TemplatedFlatten(DataFlattener flat, uint32 maxItemsToFlatten) const
    {
-           if (HasArray())            GetArray()->TemplatedFlatten(flat, maxItemsToFlatten);
-      else if (maxItemsToFlatten > 0) SingleFlatten(flat);
+      if (HasArray())
+      {
+         GetArray()->TemplatedFlatten(flat, maxItemsToFlatten);
+      }
+      else if ((maxItemsToFlatten > 0)&&(_state == FIELD_STATE_INLINE)) SingleFlatten(flat);
    }
 
 private:

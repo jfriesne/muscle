@@ -176,8 +176,7 @@ void QMessageTransceiverThread :: UnregisterHandler(QMessageTransceiverThread & 
       {
          // paranoia:  in case we are doing this in the middle of our last-seen traversal, we need
          // to safely remove (handler) from the traversal so that the traversal doesn't break
-         if ((emitEndMessageBatchIfNecessary)&&((handler->_nextSeen)||(handler == _lastSeenHandler))) RemoveFromSeenList(handler, emitEndMessageBatchIfNecessary);
-
+         RemoveFromSeenList(handler, emitEndMessageBatchIfNecessary);
          (void) RemoveSessions(handler->_sessionTargetString());
       }
 

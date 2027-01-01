@@ -291,9 +291,14 @@ protected:
    /** Returns the table of session factories currently attached to the server. */
    MUSCLE_NODISCARD const Hashtable<IPAddressAndPort, ReflectSessionFactoryRef> & GetFactories() const;
 
-   /** Given a port number, returns a reference to the factory of that port, or a NULL reference if no
-such factory exists. */
-   const ReflectSessionFactoryRef & GetFactory(uint16) const;
+   /** Convenience method: Given a port number, returns a reference to the factory of that port, or a
+     *                     NULL reference if no such factory exists.
+     * @param port number to check
+     * @param optInterfaceIP If the factory was created to listen on a specific local interface address
+     *                       (when it was passed in to PutAcceptFactory()), then specify that address again here.
+     *                       Defaults to (invalidIP), indicating a factory that listens on all local network interfaces.
+     */
+   const ReflectSessionFactoryRef & GetFactory(uint16 port, const IPAddress & optInterfaceIP = invalidIP) const;
 
 private:
    ReflectServer * _owner;

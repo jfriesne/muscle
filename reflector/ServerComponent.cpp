@@ -94,10 +94,10 @@ GetFactories() const
 
 const ReflectSessionFactoryRef &
 ServerComponent ::
-GetFactory(uint16 port) const
+GetFactory(uint16 port, const IPAddress & optInterfaceIP) const
 {
    MASSERT(_owner, "Can not call GetFactory() while not attached to the server");
-   return _owner->GetFactory(port);
+   return _owner->GetFactory(port, optInterfaceIP);
 }
 
 status_t
