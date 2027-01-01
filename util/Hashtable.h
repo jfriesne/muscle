@@ -908,7 +908,11 @@ private:
       while(e)
       {
          HashtableEntryBase * myEntry = wasEmpty ? NULL : this->GetEntry(e->_hash, e->_key);
-         if (myEntry) myEntry->_value = e->_value;
+         if (myEntry)
+         {
+            this->UpdateEquivalentKey(e->_key, myEntry->_key);  // this is a no-op, unless the key-type is a pointer type, then this will copy over the key to avoid a dangling pointer
+            myEntry->_value = e->_value;
+         }
          else
          {
             this->InsertIterationEntry(PutAuxAux(e->_hash, e->_key, e->_value), this->IndexToEntryChecked(_iterTailIdx));
@@ -1226,6 +1230,11 @@ private:
    MUSCLE_NODISCARD inline bool AreKeysEqual(const KeyType & k1, const KeyType & k2) const
    {
       return GetHashFunctor().AreKeysEqual(k1, k2);
+   }
+
+   void UpdateEquivalentKey(const KeyType & source, KeyType & dest) const
+   {
+      GetHashFunctor().UpdateEquivalentKey(source, dest);
    }
 
    void InsertIterationEntry(HashtableEntryBase * e, HashtableEntryBase * optBehindThisOne);
@@ -3505,7 +3514,7 @@ HashtableMid<KeyType,ValueType,HashFunctorType,SubclassType>::SwapWithTable(cons
    if ((myE)||(hisE))
    {
            if (myE == hisE)   return B_NO_ERROR;  // swapping with myself is a no-op
-      else if ((myE)&&(hisE)) {muscleSwap(myE->_value, hisE->_value); return B_NO_ERROR;}
+      else if ((myE)&&(hisE)) {muscleSwap(myE->_key, hisE->_key); muscleSwap(myE->_value, hisE->_value); return B_NO_ERROR;}  // I'm swapping the keys just in case they are pointers
       else if (myE)           return (swapTable.PutAux(hash, swapMe, HT_PlunderValue( myE->_value), NULL, NULL) != NULL) ? this->RemoveAux(     myE->_hash, swapMe, NULL) : B_OUT_OF_MEMORY;
       else                    return (    this->PutAux(hash, swapMe, HT_PlunderValue(hisE->_value), NULL, NULL) != NULL) ? swapTable.RemoveAux(hisE->_hash, swapMe, NULL) : B_OUT_OF_MEMORY;
    }
@@ -3526,7 +3535,10 @@ HashtableMid<KeyType,ValueType,HashFunctorType,SubclassType>::PutAux(uint32 hash
    {
       if (optSetPreviousValue) *optSetPreviousValue = e->_value;
       if (optReplacedFlag)     *optReplacedFlag     = true;
+
+      this->UpdateEquivalentKey(key, e->_key);  // this is a no-op, unless the key-type is a pointer type, then this will copy over the key to avoid a dangling pointer
       e->_value = HT_ForwardValue(value);
+
       static_cast<SubclassType*>(this)->MoveIterationEntryToCorrectPositionAux(e);
       return e;
    }

@@ -198,7 +198,17 @@ public:
    MUSCLE_NODISCARD bool IsIndexValid(uint32 idx) const {return (idx < GetNumItems());}
    MUSCLE_NODISCARD bool HasItems() const {return (GetNumItems() > 0);}
    MUSCLE_NODISCARD bool IsEmpty()  const {return (GetNumItems() == 0);}
-   MUSCLE_NODISCARD uint32 CalculateChecksum(bool countNonFlattenableFields) const {return HasArray() ? GetArray()->CalculateChecksum(countNonFlattenableFields) : SingleCalculateChecksum(countNonFlattenableFields);}
+
+   MUSCLE_NODISCARD uint32 CalculateChecksum(bool countNonFlattenableFields) const
+   {
+      switch(_state)
+      {
+         case FIELD_STATE_ARRAY:  return GetArray()->CalculateChecksum(countNonFlattenableFields);
+         case FIELD_STATE_INLINE: return SingleCalculateChecksum(countNonFlattenableFields);
+         default:                 return 0;
+      }
+   }
+
    MUSCLE_NODISCARD bool ElementsAreFixedSize() const {return HasArray() ? GetArray()->ElementsAreFixedSize() : SingleElementsAreFixedSize();}
    MUSCLE_NODISCARD bool IsFixedSize() const {return false;}
    MUSCLE_NODISCARD bool IsFlattenable() const {return HasArray() ? GetArray()->IsFlattenable() : SingleIsFlattenable();}

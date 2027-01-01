@@ -53,6 +53,7 @@ template <> class PODHashFunctor<std::thread::id>
 public:
    MUSCLE_NODISCARD uint32 operator () (const std::thread::id & id) const {return (uint32) _hasher(id);}
    MUSCLE_NODISCARD bool AreKeysEqual(const std::thread::id & k1, const std::thread::id & k2) const {return (k1==k2);}
+   void UpdateEquivalentKey(const std::thread::id & source, std::thread::id & dest) const {(void) source; (void) dest;}  // deliberately a no-op
 
 private:
    std::hash<std::thread::id> _hasher;

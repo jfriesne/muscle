@@ -53,6 +53,9 @@ key:  - new feature
      problems (e.g. in linked lists)
    o bit_chord.SetBit() and bit_chord.SetWord() now thrown an exeption
      when passed an invalid bit/word index value.
+   o Added an UpdateEquivalentKey() method to the HashFunctor API, so that
+     pointer-keys (e.g. as in Hashtable<const String *, DataNodeRef> can
+     be updated by the Hashtable when Put() replaces a key/value-pair in-place.
    * Updated AsyncDataIO, PacketizedProxyDataIO, StressTestParserProxyDataIO,
      and ZLibDataIO to handle the new WantsOnWriteReadyCallback() and CanRead()/
      CanWrite() methods properly for their child DataIO objects.
@@ -117,6 +120,8 @@ key:  - new feature
      cause it to sometimes return the wrong result.
    * Merged in Claude's fix to RateLimitSessionPolicy to make it more
      efficient and more accurate at low bit rates.
+   * Updated DataNode::PutChild() to handle replacement of existing children
+     more gracefully.
 
 9.94 - Released 10/22/2026
    - Moved the SSL-specific classes out of dataio and iogateway and into

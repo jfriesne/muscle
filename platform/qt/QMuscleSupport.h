@@ -41,6 +41,8 @@ public:
      * @param k2 second key to compare
      */
    MUSCLE_NODISCARD bool AreKeysEqual(const QString & k1, const QString & k2) const {return (k1==k2);}
+
+   void UpdateEquivalentKey(const QString & source, QString & dest) const {(void) source; (void) dest;}  // deliberately a no-op
 };
 
 /** Enables the use of QSizes as keys in a MUSCLE Hashtable. */
@@ -62,6 +64,8 @@ public:
      * @param k2 second key to compare
      */
    MUSCLE_NODISCARD bool AreKeysEqual(const QSize & k1, const QSize & k2) const {return (k1==k2);}
+
+   void UpdateEquivalentKey(const QSize & source, QSize & dest) const {(void) source; (void) dest;}  // deliberately a no-op
 };
 
 /** Enables the use of QPoints as keys in a MUSCLE Hashtable. */
@@ -83,6 +87,8 @@ public:
      * @param k2 second key to compare
      */
    MUSCLE_NODISCARD bool AreKeysEqual(const QPoint & k1, const QPoint & k2) const {return (k1==k2);}
+
+   void UpdateEquivalentKey(const QPoint & source, QPoint & dest) const {(void) source; (void) dest;}  // deliberately a no-op
 };
 
 /** Enables the use of QRects as keys in a MUSCLE Hashtable. */
@@ -106,6 +112,8 @@ public:
      * @param k2 second key to compare
      */
    MUSCLE_NODISCARD bool AreKeysEqual(const QRect & k1, const QRect & k2) const {return (k1==k2);}
+
+   void UpdateEquivalentKey(const QRect & source, QRect & dest) const {(void) source; (void) dest;}  // deliberately a no-op
 };
 
 }  // end namespace muscle

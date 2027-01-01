@@ -1734,7 +1734,7 @@ bool IPAddress :: IsMulticast() const
    // check for IPv4 address-ness
    const IPAddress minMulticastAddress = Inet_AtoN("224.0.0.0");
    const IPAddress maxMulticastAddress = Inet_AtoN("239.255.255.255");
-   return muscleInRange(_lowBits, minMulticastAddress.GetLowBits(), maxMulticastAddress.GetLowBits());
+   return ((IsIPv4())&&(muscleInRange(_lowBits, minMulticastAddress.GetLowBits(), maxMulticastAddress.GetLowBits())));
 }
 
 bool IPAddress :: IsBroadcast() const

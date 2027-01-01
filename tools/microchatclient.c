@@ -235,7 +235,7 @@ static void UploadLocalUserName(UMessageGateway * gw, const char * name)
          UMAddInt32(&nameMsg, "port", 0); /* BeShare requires this field, even though we don't use it since we don't share files */
          UMAddString(&nameMsg, "version_name", "MUSCLE C micro chat client");
          UMAddString(&nameMsg, "version_num", VERSION_STRING);
-         UMAddString(&nameMsg, "version_num", GetOSName());
+         UMAddString(&nameMsg, "host_os", GetOSName());
          UGOutgoingMessagePrepared(gw, &uploadMsg);
       }
       else UGOutgoingMessageCancelled(gw, &uploadMsg);
@@ -400,7 +400,7 @@ int main(int argc, char ** argv)
 #ifdef SELECT_ON_FILE_DESCRIPTORS_NOT_AVAILABLE
          /* This OS can't select() on stdin, so just make the user press enter or whatever */
          fflush(stdout);
-         if (fgets(buf, sizeof(buf), stdin) == NULL) buf[0] = '\0';
+         if (fgets(buf, sizeof(buf), stdin) == NULL) {buf[0] = '\0'; keepGoing = false;}
          {char * ret = strchr(buf, '\n'); if (ret) *ret = '\0';}
          struct timeval poll = {0, 0};
          timeout = &poll;  /* prohibit blocking in select() */
@@ -416,7 +416,7 @@ int main(int argc, char ** argv)
 #ifndef SELECT_ON_FILE_DESCRIPTORS_NOT_AVAILABLE
             if (FD_ISSET(STDIN_FILENO, &readSet))
             {
-               if (fgets(buf, sizeof(buf), stdin) == NULL) buf[0] = '\0';
+               if (fgets(buf, sizeof(buf), stdin) == NULL) {buf[0] = '\0'; keepGoing = false;}
                {char * ret; ret = strchr(buf, '\n'); if (ret) *ret = '\0'; }
             }
 #endif

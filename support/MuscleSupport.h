@@ -1253,6 +1253,7 @@ static inline FILE * muscleFopen(const char * path, const char * mode) {return f
 # define muscleStrcpy   strcpy
 # define muscleFopen    fopen
 # define muscleSprintf  sprintf
+# define muscleSnprintf snprintf
 #endif  // end !defined(__cplusplus)
 
 #ifdef __cplusplus
@@ -2172,6 +2173,9 @@ template <typename T1, typename T2, typename T3, typename T4, typename T5, typen
 template <class KeyType> class PODHashFunctor
 {
 public:
+   /** Returns the hash code for a given key-object.
+     * @param x the key-object to return a hash code for.  In PODHashFunctor, this is done by calling CalculateHashCode() to hash the key's raw bytes
+     */
    MUSCLE_NODISCARD uint32 operator()(const KeyType & x) const
    {
 #ifndef MUSCLE_AVOID_CPLUSPLUS11
@@ -2180,7 +2184,19 @@ public:
 #endif
       return CalculateHashCode(&x, sizeof(x));
    }
+
+   /** Returns true iff the two keys are equal to each other.  In PODHashFunctor, this is done by calling the == operator.
+     * @param k1 the first key
+     * @param k2 the second key
+     */
    MUSCLE_NODISCARD bool AreKeysEqual(const KeyType & k1, const KeyType & k2) const {return (k1==k2);}
+
+   /** Called when a Hashtable is updating an existing key/value pair in-place, to handle any edge case the key/value pair's key also needs to change.
+     * @param source reference to the key to copy from (ignored)
+     * @param dest reference to the key to copy to (ignored)
+     * @note For PODHashFunctor this is deliberately implemented as a no-op, since any POD keys where AreKeysEqual() returns true are already in the correct state.
+     */
+   void UpdateEquivalentKey(const KeyType & source, KeyType & dest) const {(void) source; (void) dest;}
 };
 
 /** This specialization is necessary because otherwise -0.0f would hash differently from +0.0f even though +0.0f==-0.0f */
@@ -2190,6 +2206,7 @@ public:
    // Note that the separate zero-constant is here so that this code can hash correctly even when compiled with -ffast-math
    MUSCLE_NODISCARD uint32 operator()(const float & x) const {const float zero = 0.0f; return CalculateHashCode((x==0.0f)?&zero:&x, sizeof(x));}
    MUSCLE_NODISCARD bool AreKeysEqual(const float & k1, const float & k2) const {return (k1==k2);}
+   void UpdateEquivalentKey(const float & source, float & dest) const {(void) source; (void) dest;}  // deliberately a no-op
 };
 
 /** This specialization is necessary because otherwise -0.0 would hash differently from +0.0 even though +0.0==-0.0 */
@@ -2199,6 +2216,7 @@ public:
    // Note that the separate zero-constant is here so that this code can hash correctly even when compiled with -ffast-math
    MUSCLE_NODISCARD uint32 operator()(const double & x) const {const double zero = 0.0; return CalculateHashCode((x==0.0)?&zero:&x, sizeof(x));}
    MUSCLE_NODISCARD bool AreKeysEqual(const double & k1, const double & k2) const {return (k1==k2);}
+   void UpdateEquivalentKey(const double & source, double & dest) const {(void) source; (void) dest;}  // deliberately a no-op
 };
 
 /** This hashing functor type calls HashCode() on the supplied object to retrieve the hash code.
@@ -2209,6 +2227,7 @@ template <class KeyType> class MethodHashFunctor
 public:
    MUSCLE_NODISCARD uint32 operator()(const KeyType & x) const {return x.HashCode();}
    MUSCLE_NODISCARD bool AreKeysEqual(const KeyType & k1, const KeyType & k2) const {return (k1==k2);}
+   void UpdateEquivalentKey(const KeyType & source, KeyType & dest) const {(void) source; (void) dest;}  // deliberately a no-op
 };
 
 /** This hashing functor type calls HashCode() on the supplied object to retrieve the hash code.  Used for pointers to key values.
@@ -2223,6 +2242,8 @@ public:
      * the pointers point to, NOT by just comparing the pointers themselves!
      */
    MUSCLE_NODISCARD bool AreKeysEqual(const KeyType * k1, const KeyType * k2) const {return ((*k1)==(*k2));}
+
+   void UpdateEquivalentKey(KeyType * const & source, KeyType * & dest) const {dest = source;}
 };
 
 /** This macro can be used whenever you want to explicitly specify the default AutoChooseHashFunctorHelper functor for your type.  It's easier than remembering the tortured C++ syntax */
@@ -2266,17 +2287,13 @@ public:
    typedef typename muscle_private::autochoose_hash_functor::if_<muscle_private::autochoose_hash_functor::test_hashcode_impl<ItemType>::value, MethodHashFunctor<ItemType *>, PODHashFunctor<ItemType *> >::result Type;
 };
 
-/** This HashFunctor lets us use (const char *)'s as keys in a Hashtable.  They will be
-  * hashed based on contents of the string they point to.
-  */
+/** This HashFunctor lets us use (const char *)'s as keys in a Hashtable.  They will be hashed based on contents of the string they point to. */
 template <> class PODHashFunctor<const char *>
 {
 public:
-   /** Returns a hash code for the given C string.
-     * @param str The C string to compute a hash code for.
-     */
    MUSCLE_NODISCARD uint32 operator () (const char * str) const {return CalculateHashCode(str, (uint32)strlen(str));}
    MUSCLE_NODISCARD bool AreKeysEqual(const char * k1, const char * k2) const {return (strcmp(k1,k2)==0);}
+   void UpdateEquivalentKey(const char * const & source, const char * & dest) const {dest = source;}
 };
 
 template <> class AutoChooseHashFunctorHelper<const void *> {public: typedef PODHashFunctor<const void *> Type;};

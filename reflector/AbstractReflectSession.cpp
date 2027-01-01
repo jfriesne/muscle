@@ -165,12 +165,19 @@ Reconnect()
    }
 
    DataIORef io = CreateDataIO(optSock);
-   if (io() == NULL) return B_ERROR("Reconnect(): CreateDataIO() failed");
+#ifdef MUSCLE_ENABLE_SSL
+   if ((io() == NULL)&&(_gateway())&&(oldSSLDataIORef())) _gateway()->SetDataIO(oldSSLDataIORef);  // roll back on error
+#endif
+   MRETURN_ON_ERROR(io);
 
    if (_gateway() == NULL)
    {
-      _gateway = CreateGateway();
-      if (_gateway() == NULL) return B_ERROR("Reconnect(): CreateGateway() failed");
+      AbstractMessageIOGatewayRef newGateway = CreateGateway();
+#ifdef MUSCLE_ENABLE_SSL
+      if ((newGateway() == NULL)&&(_gateway())&&(oldSSLDataIORef())) _gateway()->SetDataIO(oldSSLDataIORef);  // roll back on error
+#endif
+      _gateway = newGateway;
+      MRETURN_ON_ERROR(_gateway);
    }
 
 #ifdef MUSCLE_ENABLE_SSL

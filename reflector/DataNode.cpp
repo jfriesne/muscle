@@ -82,6 +82,7 @@ DataNodeRef DataNode :: InsertOrderedChild(const ConstMessageRef & data, const S
 
    DataNodeRef newNode = StorageReflectSession::GetNewDataNode(*nodeName, data);
    MRETURN_ON_ERROR(newNode);
+   MRETURN_ON_ERROR(PutChild(newNode, optNotifyWithOnSetParent, optNotifyChangedData));
 
    int32 insertIndex = -1;
    if ((_orderedIndex)&&(isRemoveFromIndex == false))
@@ -96,8 +97,6 @@ DataNodeRef DataNode :: InsertOrderedChild(const ConstMessageRef & data, const S
          }
       }
    }
-
-   MRETURN_ON_ERROR(PutChild(newNode, optNotifyWithOnSetParent, optNotifyChangedData));
 
    status_t ret;
    if ((insertIndex >= 0)&&(_orderedIndex)&&(_orderedIndex->InsertItemAt(insertIndex, newNode).IsOK(ret)))
@@ -191,18 +190,18 @@ status_t DataNode :: ReorderChild(const DataNodeRef & child, const String & optM
 
 status_t DataNode :: PutChild(const DataNodeRef & node, StorageReflectSession * optNotifyWithOnSetParent, StorageReflectSession * optNotifyChangedData)
 {
-   TCHECKPOINT;
-
    DataNode * child = node();
    if (child == NULL) return B_BAD_ARGUMENT;
 
    if (_children == NULL) _children = new Hashtable<const String *, DataNodeRef>;
-   if ((optNotifyWithOnSetParent)&&(_children->GetNumItems() >= optNotifyWithOnSetParent->_maxChildrenPerDataNodeCount)&&(_children->ContainsKey(&child->_nodeName) == false)) return B_RESOURCE_LIMIT;  // BAB-1081
+   const DataNodeRef * extantChild = _children->Get(&child->_nodeName);
+   if ((extantChild)&&(*extantChild == node)) return B_NO_ERROR;  // no need to do anything; we're already in the desired state
+   if ((optNotifyWithOnSetParent)&&(_children->GetNumItems() >= optNotifyWithOnSetParent->_maxChildrenPerDataNodeCount)&&(extantChild == NULL)) return B_RESOURCE_LIMIT;  // BAB-1081
+   if (extantChild) MRETURN_ON_ERROR(RemoveChild(extantChild->GetItemPointer()->_nodeName, optNotifyWithOnSetParent, true, NULL));  // so that if he has descendants, notifications of their removal will go out
 
    MRETURN_ON_ERROR(child->SetParent(this, optNotifyWithOnSetParent));
 
-   DataNodeRef oldNode;
-   const status_t ret = _children->Put(&child->_nodeName, node, oldNode);
+   const status_t ret = _children->Put(&child->_nodeName, node);
    if (ret.IsError())
    {
       (void) child->SetParent(NULL, optNotifyWithOnSetParent);
@@ -211,7 +210,7 @@ status_t DataNode :: PutChild(const DataNodeRef & node, StorageReflectSession * 
 
    if (optNotifyChangedData)
    {
-      ConstMessageRef oldData; if (oldNode()) oldData = oldNode()->GetData();
+      ConstMessageRef oldData;
       optNotifyChangedData->NotifySubscribersThatNodeChanged(*child, oldData, StorageReflectSession::NodeChangeFlags());
    }
    return B_NO_ERROR;

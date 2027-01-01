@@ -1100,11 +1100,15 @@ status_t CopyFile(const char * oldPath, const char * newPath, bool allowCopyFold
       if (oldFPI.IsDirectory()) return CopyDirectoryRecursive(oldPath, newPath);
    }
 
-   FILE * fpIn = muscleFopen(ResolveFileSystemAliasesInFilePath(oldPath)(), "rb");
+   const String resolvedOldPath = ResolveFileSystemAliasesInFilePath(oldPath);
+   const String resolvedNewPath = ResolveFileSystemAliasesInFilePath(newPath);
+   if (resolvedOldPath == resolvedNewPath) return B_NO_ERROR;  // Ditto
+
+   FILE * fpIn = muscleFopen(resolvedOldPath(), "rb");
    if (fpIn == NULL) return B_ERRNO;
 
    status_t ret = B_NO_ERROR;  // optimistic default
-   FILE * fpOut = muscleFopen(ResolveFileSystemAliasesInFilePath(newPath)(), "wb");
+   FILE * fpOut = muscleFopen(resolvedNewPath(), "wb");
    if (fpOut)
    {
       while(1)

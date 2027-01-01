@@ -492,7 +492,7 @@ int main(int argc, char ** argv)
 #ifdef SELECT_ON_FILE_DESCRIPTORS_NOT_AVAILABLE
          /* This OS can't select() on stdin, so just make the user press enter or whatever */
          fflush(stdout);
-         if (fgets(buf, sizeof(buf), stdin) == NULL) buf[0] = '\0';
+         if (fgets(buf, sizeof(buf), stdin) == NULL) {buf[0] = '\0'; keepGoing = false;}
          {char * ret = strchr(buf, '\n'); if (ret) *ret = '\0';}
          struct timeval poll = {0, 0};
          timeout = &poll;  /* prohibit blocking in select() */
@@ -508,7 +508,7 @@ int main(int argc, char ** argv)
 #ifndef SELECT_ON_FILE_DESCRIPTORS_NOT_AVAILABLE
             if (FD_ISSET(STDIN_FILENO, &readSet))
             {
-               if (fgets(buf, sizeof(buf), stdin) == NULL) buf[0] = '\0';
+               if (fgets(buf, sizeof(buf), stdin) == NULL) {buf[0] = '\0'; keepGoing = false;}
                {char * ret; ret = strchr(buf, '\n'); if (ret) *ret = '\0'; }
             }
 #endif
