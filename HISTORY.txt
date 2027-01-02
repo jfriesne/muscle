@@ -68,6 +68,8 @@ key:  - new feature
    o Added an UpdateEquivalentKey() method to the HashFunctor API, so that
      pointer-keys (e.g. as in Hashtable<const String *, DataNodeRef> can
      be updated by the Hashtable when Put() replaces a key/value-pair in-place.
+   o Improved the CalculatePODChecksum() implementation to generate more
+     evenly distributed checksum values for 64-bit integers.
    * Updated AsyncDataIO, PacketizedProxyDataIO, StressTestParserProxyDataIO,
      and ZLibDataIO to handle the new WantsOnWriteReadyCallback() and CanRead()/
      CanWrite() methods properly for their child DataIO objects.
@@ -146,6 +148,14 @@ key:  - new feature
      B_NO_ERROR, even when notifications were queued up from before).  Fixed.
    * move()'d OrderedKeyHashtables and OrderedValueHashtables would lose their
      comparison cookies and sort-enabled settings.  Fixed.
+   * PacketTunnelIOGateway::HasBytesToOutput() and
+     MiniPacketTunnelIOGateway::HasBytesToOutput() now return true when
+     a packet is being held for retransmission after a blocked write.
+   * MiniPacketTunnelIOGateway could send a truncated packet after a
+     previous DoOutput() call returned an error.  Fixed.
+   * MiniPacketTunnelIOGateway could send a packet with the wrong
+     compression-level in its header after a blocked write, causing the
+     receiver to discard the packet's contents.  Fixed.
 
 9.94 - Released 10/22/2026
    - Moved the SSL-specific classes out of dataio and iogateway and into

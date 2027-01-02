@@ -154,20 +154,16 @@ io_status_t MiniPacketTunnelIOGateway :: DoOutputImplementation(uint32 maxBytes)
             if (flat.GetNumBytesWritten() == 0)
             {
                // Add a packet-header to the packet
-#ifdef MUSCLE_ENABLE_ZLIB_ENCODING
-               const uint32 cLAndID = _sendPacketIDCounter|(((uint32)_sendCompressionLevel)<<24);
-#else
-               const uint32 cLAndID = _sendPacketIDCounter;
-#endif
                (void) flat.WriteInt32(_magic);
                (void) flat.WriteInt32(_sexID);
-               (void) flat.WriteInt32(cLAndID);
+               (void) flat.WriteInt32(_sendPacketIDCounter);  // if we end up compressing the packet, the compression-level bits will be added in Step 2, below
             }
 
             // Add the chunk-header and chunk-data to the packet
             (void) flat.WriteInt32(sbSize);
             (void) flat.WriteBytes(_currentOutputBuffers.Head().GetByteBufferRef()()->GetBuffer(), sbSize);
             (void) _currentOutputBuffers.RemoveHead();
+            _outputPacketSize = flat.GetNumBytesWritten();  // keep this up-to-date at all times, in case we return early
          }
          else break;  // can't fit the current output buffer into this packet; it'll have to wait for the next one
       }
@@ -193,16 +189,14 @@ io_status_t MiniPacketTunnelIOGateway :: DoOutputImplementation(uint32 maxBytes)
                   memcpy(defBuf()->GetBuffer(), writeBuf, PACKET_HEADER_SIZE);
                   writeBuf  = defBuf()->GetBuffer();
                   writeSize = defBuf()->GetNumBytes();
+
+                  // Tell the receiver that this packet is compressed.  Note that we only modify the header in (defBuf), not the one in
+                  // (_outputPacketBuffer), since if the Write() below would block, the held packet may be compressed differently next time.
+                  DefaultEndianConverter::Export(_sendPacketIDCounter|(((uint32)_sendCompressionLevel)<<24), &writeBuf[2*sizeof(uint32)]);
                }
                else defBuf.Reset();
             }
             else LogTime(MUSCLE_LOG_ERROR, "MiniPacketTunnelIOGateway::DoOutputImplementation():  Deflate() failed!\n");
-
-            if (defBuf() == NULL)
-            {
-               // Oops, no compression occurred!  Better patch the packet-header to reflect that or the receiver will be confused
-               DefaultEndianConverter::Export(_sendPacketIDCounter, &writeBuf[2*sizeof(uint32)]);
-            }
          }
 #endif
 
@@ -212,11 +206,11 @@ io_status_t MiniPacketTunnelIOGateway :: DoOutputImplementation(uint32 maxBytes)
 
          if (bytesWritten.GetByteCount() != (int32)writeSize) LogTime(MUSCLE_LOG_ERROR, "MiniPacketTunnelIOGateway::DoOutput():  Short write!  (" INT32_FORMAT_SPEC "/" UINT32_FORMAT_SPEC " bytes)\n", bytesWritten.GetByteCount(), writeSize);
          (void) flat.SeekTo(0);
+         _outputPacketSize = 0;
          _sendPacketIDCounter = (_sendPacketIDCounter+1)%16777216;  // 24-bit counter
       }
       else break;  // nothing more to do!
    }
-   _outputPacketSize = flat.GetNumBytesWritten();  // remember for next time how many still-pending packets are left in our _outputPacketBuffer
    return totalBytesWritten;
 }
 

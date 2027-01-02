@@ -2111,8 +2111,8 @@ template<typename T> MUSCLE_NODISCARD MUSCLE_ENABLE_IF_IS_SAME(uint32,  int16) C
 template<typename T> MUSCLE_NODISCARD MUSCLE_ENABLE_IF_IS_SAME(uint32, uint16) CalculatePODChecksum(T v) {return (uint32) v;}
 template<typename T> MUSCLE_NODISCARD MUSCLE_ENABLE_IF_IS_SAME(uint32,  int32) CalculatePODChecksum(T v) {return (uint32) v;}
 template<typename T> MUSCLE_NODISCARD MUSCLE_ENABLE_IF_IS_SAME(uint32, uint32) CalculatePODChecksum(T v) {return (uint32) v;}
-template<typename T> MUSCLE_NODISCARD MUSCLE_ENABLE_IF_IS_SAME(uint32,  int64) CalculatePODChecksum(T v) {return ((uint32)((((uint64)v)>>32)&0xFFFFFFFF)) | ~((uint32)(((uint64)v)&0xFFFFFFFF));}
-template<typename T> MUSCLE_NODISCARD MUSCLE_ENABLE_IF_IS_SAME(uint32, uint64) CalculatePODChecksum(T v) {return ((uint32)((((uint64)v)>>32)&0xFFFFFFFF)) | ~((uint32)(((uint64)v)&0xFFFFFFFF));}
+template<typename T> MUSCLE_NODISCARD MUSCLE_ENABLE_IF_IS_SAME(uint32,  int64) CalculatePODChecksum(T v) {return ((uint32)((uint64)v)) + (((uint32)(((uint64)v)>>32))*((uint32)2654435761U));}  // multiplying the high word by a large odd constant so that both words affect the result
+template<typename T> MUSCLE_NODISCARD MUSCLE_ENABLE_IF_IS_SAME(uint32, uint64) CalculatePODChecksum(T v) {return ((uint32)((uint64)v)) + (((uint32)(((uint64)v)>>32))*((uint32)2654435761U));}  // multiplying the high word by a large odd constant so that both words affect the result
 template<typename T> MUSCLE_NODISCARD MUSCLE_ENABLE_IF_IS_SAME(uint32,  float) CalculatePODChecksum(T v) {return (v==0.0f) ? 0 : CalculatePODChecksum(B_REINTERPRET_FLOAT_AS_INT32(v));}
 template<typename T> MUSCLE_NODISCARD MUSCLE_ENABLE_IF_IS_SAME(uint32, double) CalculatePODChecksum(T v) {return (v==0.0 ) ? 0 : CalculatePODChecksum(B_REINTERPRET_DOUBLE_AS_INT64(v));}
 template<typename T> MUSCLE_NODISCARD MUSCLE_ENABLE_IF_IS_CLASS(uint32)        CalculatePODChecksum(T&v) {return v.CalculateChecksum();}
