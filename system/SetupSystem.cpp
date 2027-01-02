@@ -1276,8 +1276,7 @@ status_t Snooze64(uint64 micros)
 }
 
 #ifdef WIN32
-// Broken out so ParseHumanReadableTimeValues() can use it also
-uint64 __Win32FileTimeToMuscleTime(const FILETIME & ft)
+static uint64 Win32FileTimeToMuscleTime(const FILETIME & ft)
 {
    union {
      uint64 ns100; /*time since 1 Jan 1601 in 100ns units */
@@ -1291,9 +1290,7 @@ uint64 __Win32FileTimeToMuscleTime(const FILETIME & ft)
    tv.tv_sec  = (long)((theTime.ns100 - TIME_DIFF)    / (10*MICROS_PER_SECOND));
    return ConvertTimeValTo64(tv);
 }
-#endif
-
-#ifndef WIN32
+#else
 static bool IsDSTSet(time_t now)
 {
    struct tm result;
@@ -1308,7 +1305,7 @@ uint64 GetCurrentTime64(uint32 timeType)
    FILETIME ft;
    GetSystemTimeAsFileTime(&ft);
    if (timeType == MUSCLE_TIMEZONE_LOCAL) (void) FileTimeToLocalFileTime(&ft, &ft);
-   return __Win32FileTimeToMuscleTime(ft);
+   return Win32FileTimeToMuscleTime(ft);
 #else
    struct timeval tv;
    gettimeofday(&tv, NULL);

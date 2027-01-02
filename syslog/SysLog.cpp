@@ -222,18 +222,21 @@ uint32 DefaultFileLogger :: AddPreExistingLogFiles(const String & filePattern)
 
 static status_t OpenLogFileForWriting(String & logFileName, FileDataIO & fdio)
 {
+   const char * openMode = "wx";  // x means "fail if the file already exists"
+
    // First, try to open the log file using its name verbatim
-   fdio.SetFile(muscleFopen(logFileName(), "wx"));  // x means "fail if the file already exists"
+   fdio.SetFile(muscleFopen(logFileName(), openMode));
    if (fdio.GetFile() != NULL) return B_NO_ERROR;
 
    // If that didn't work, perhaps someone else already has a log file open with that name.
    // Let's see if we can open a log file with an alternate name instead.
-   const int32 lastDotIdx = logFileName.LastIndexOf('.');
+   const int32 lastSlashIdx = logFileName.LastIndexOf(GetFilePathSeparator());
+   const int32 lastDotIdx   = logFileName.LastIndexOf('.', (lastSlashIdx>=0)?(lastSlashIdx+1):0);
    for (int i=0; i<10; i++)  // we'll only try a few times; since if we're trying to e.g. write to a read-only partition, this will never work anyway
    {
       const String infix         = String("%1").Arg((i<8)?((uint64)(i+2)):GetRunTime64());  // insert this additional text into the filename to (hopefully) make a unique filename
       const String alternateName = (lastDotIdx >= 0) ? String("%1_%2.%3").Arg(logFileName.Substring(0, lastDotIdx)).Arg(infix).Arg(logFileName.Substring(lastDotIdx+1)) : String("%1_%2").Arg(logFileName).Arg(infix);
-      fdio.SetFile(muscleFopen(alternateName(), "wx"));  // x means "fail if the file already exists"
+      fdio.SetFile(muscleFopen(alternateName(), openMode));
       if (fdio.GetFile() != NULL)
       {
          logFileName = std_move_if_available(alternateName);
@@ -263,7 +266,7 @@ status_t DefaultFileLogger :: EnsureLogFileCreated(const LogCallbackArgs & a)
          _activeLogFileName = std_move_if_available(logFileName);
          LogTime(MUSCLE_LOG_DEBUG, "Created Log file [%s]\n", _activeLogFileName());
 
-         while(_oldLogFileNames.GetNumItems() >= _maxNumLogFiles)
+         while((_oldLogFileNames.HasItems())&&(_oldLogFileNames.GetNumItems() >= _maxNumLogFiles))
          {
             const char * c = _oldLogFileNames.Head()();
                  if (remove(c) == 0)  LogTime(MUSCLE_LOG_DEBUG, "Deleted old Log file [%s]\n", c);
@@ -284,6 +287,40 @@ status_t DefaultFileLogger :: EnsureLogFileCreated(const LogCallbackArgs & a)
    return (_logFile.GetFile() != NULL) ? B_NO_ERROR : B_IO_ERROR;
 }
 
+static gzFile OpenCompressedLogFileForWritingAux(String & logFileName)
+{
+   const String withSuffix = logFileName + ".gz";
+   const gzFile ret = gzopen(withSuffix(), "wbx9");  // 9 for maximum compression, x for exclusive mode
+   if (ret) logFileName = std_move_if_available(withSuffix);
+   return ret;
+}
+
+static gzFile OpenCompressedLogFileForWriting(String & logFileName)
+{
+   // First, try to open the log file using its name verbatim
+   const gzFile origFile = OpenCompressedLogFileForWritingAux(logFileName);
+   if (origFile) return origFile;
+
+   // If that didn't work, perhaps someone else already has a log file open with that name.
+   // Let's see if we can open a log file with an alternate name instead.
+   const int32 lastSlashIdx = logFileName.LastIndexOf(GetFilePathSeparator());
+   const int32 lastDotIdx   = logFileName.LastIndexOf('.', (lastSlashIdx>=0)?(lastSlashIdx+1):0);
+   for (int i=0; i<10; i++)  // we'll only try a few times; since if we're trying to e.g. write to a read-only partition, this will never work anyway
+   {
+      const String infix   = String("%1").Arg((i<8)?((uint64)(i+2)):GetRunTime64());  // insert this additional text into the filename to (hopefully) make a unique filename
+      String alternateName = (lastDotIdx >= 0) ? String("%1_%2.%3").Arg(logFileName.Substring(0, lastDotIdx)).Arg(infix).Arg(logFileName.Substring(lastDotIdx+1)) : String("%1_%2").Arg(logFileName).Arg(infix);
+
+      const gzFile altFile = OpenCompressedLogFileForWritingAux(alternateName);
+      if (altFile)
+      {
+         logFileName = alternateName;
+         return altFile;
+      }
+   }
+
+   return NULL;  // no luck :(
+}
+
 void DefaultFileLogger :: CloseLogFile()
 {
    if (_logFile.GetFile())
@@ -299,35 +336,38 @@ void DefaultFileLogger :: CloseLogFile()
          FileDataIO inIO(muscleFopen(oldFileName(), "rb"));
          if (inIO.GetFile() != NULL)
          {
-            const String gzName = oldFileName + ".gz";
-            gzFile gzOut = gzopen(gzName(), "wb9"); // 9 for maximum compression
+            String gzName = oldFileName;
+            const gzFile gzOut = OpenCompressedLogFileForWriting(gzName);
             if (gzOut != Z_NULL)
             {
-               bool ok = true;
+               status_t ret;
 
                const uint32 bufSize = 128*1024;
                ByteBuffer bb;
-               if (bb.SetNumBytes(bufSize, false).IsOK())
+               if (bb.SetNumBytes(bufSize, false).IsOK(ret))
                {
                   uint8 * buf = bb.GetBuffer();
                   while(1)
                   {
-                     const int32 bytesRead = inIO.Read(buf, bufSize).GetByteCount();
-                     if (bytesRead < 0) break;  // EOF
+                     const io_status_t bytesRead = inIO.Read(buf, bufSize);
+                     if (bytesRead.IsError())
+                     {
+                        if (bytesRead != B_END_OF_STREAM) ret |= bytesRead.GetStatus();
+                        break;
+                     }
 
-                     const int bytesWritten = gzwrite(gzOut, buf, bytesRead);
+                     const int bytesWritten = gzwrite(gzOut, buf, bytesRead.GetByteCount());
                      if (bytesWritten <= 0)
                      {
-                        ok = false;  // write error, oh dear
+                        ret |= B_ZLIB_ERROR;
                         break;
                      }
                   }
                }
-               else ok = false;
 
-               gzclose(gzOut);
+               if (gzclose(gzOut) != Z_OK) ret |= B_ZLIB_ERROR;
 
-               if (ok)
+               if (ret.IsOK())
                {
                   inIO.Shutdown();
                   if (remove(oldFileName()) != 0) LogTime(MUSCLE_LOG_ERROR, "Error deleting log file [%s] after compressing it to [%s] [%s]!\n", oldFileName(), gzName(), B_ERRNO());
@@ -335,7 +375,8 @@ void DefaultFileLogger :: CloseLogFile()
                }
                else
                {
-                  if (remove(gzName()) != 0) LogTime(MUSCLE_LOG_ERROR, "Error deleting gzip'd log file [%s] after compression failed! [%s]\n", gzName(), B_ERRNO());
+                  if (remove(gzName()) == 0) LogTime(MUSCLE_LOG_ERROR, "Error compressing gzip'd log file [%s] [%s]\n", gzName(), ret());
+                                        else LogTime(MUSCLE_LOG_ERROR, "Error deleting gzip'd log file [%s] after compression failed! [%s] [%s]\n", gzName(), ret(), B_ERRNO());
                }
             }
             else LogTime(MUSCLE_LOG_ERROR, "Could not open compressed Log file [%s]! [%s]\n", gzName(), B_ERRNO());
@@ -885,6 +926,24 @@ static bool MUSCLE_TzSpecificLocalTimeToSystemTime(LPTIME_ZONE_INFORMATION tzi, 
    return (TzSpecificLocalTimeToSystemTime(tzi, st, st) != 0);
 # endif
 }
+
+static status_t Win32SystemTimeToMuscleTime(SYSTEMTIME & st, uint32 timeType, uint64 & retTimeStamp)
+{
+   if (timeType == MUSCLE_TIMEZONE_UTC)
+   {
+      TIME_ZONE_INFORMATION tzi;
+      if ((GetTimeZoneInformation(&tzi) == TIME_ZONE_ID_INVALID)||(MUSCLE_TzSpecificLocalTimeToSystemTime(&tzi, &st) == false)) return B_ERRNO;
+   }
+
+   FILETIME fileTime;
+   if (SystemTimeToFileTime(&st, &fileTime))
+   {
+      const uint64 winTime64 = ((((uint64)fileTime.dwHighDateTime)<<32)|((uint64)fileTime.dwLowDateTime));
+      retTimeStamp = (winTime64>_windowsDiffTime) ? ((winTime64-_windowsDiffTime)/10) : 0;
+      return B_NO_ERROR;
+   }
+   else return B_ERRNO;
+}
 #endif
 
 status_t GetTimeStampFromHumanReadableTimeValues(const HumanReadableTimeValues & v, uint64 & retTimeStamp, uint32 timeType)
@@ -901,20 +960,7 @@ status_t GetTimeStampFromHumanReadableTimeValues(const HumanReadableTimeValues &
    st.wMinute       = (WORD) v.GetMinute();
    st.wSecond       = (WORD) v.GetSecond();
    st.wMilliseconds = (WORD) (v.GetMicrosecond()/1000);
-
-   if (timeType == MUSCLE_TIMEZONE_UTC)
-   {
-      TIME_ZONE_INFORMATION tzi;
-      if ((GetTimeZoneInformation(&tzi) == TIME_ZONE_ID_INVALID)||(MUSCLE_TzSpecificLocalTimeToSystemTime(&tzi, &st) == false)) return B_ERRNO;
-   }
-
-   FILETIME fileTime;
-   if (SystemTimeToFileTime(&st, &fileTime))
-   {
-      retTimeStamp = (((((uint64)fileTime.dwHighDateTime)<<32)|((uint64)fileTime.dwLowDateTime))-_windowsDiffTime)/10;
-      return B_NO_ERROR;
-   }
-   else return B_ERRNO;
+   return Win32SystemTimeToMuscleTime(st, timeType, retTimeStamp);
 #else
    struct tm ltm; memset(&ltm, 0, sizeof(ltm));
    ltm.tm_sec  = v.GetSecond();       /* seconds after the minute [0-60] */
@@ -1041,10 +1087,6 @@ String GetHumanReadableTimeString(uint64 timeUS, uint32 timeType)
    }
 }
 
-#ifdef WIN32
-extern uint64 __Win32FileTimeToMuscleTime(const FILETIME & ft);  // from SetupSystem.cpp
-#endif
-
 uint64 ParseHumanReadableTimeString(const String & s, uint32 timeType)
 {
    TCHECKPOINT;
@@ -1059,7 +1101,7 @@ uint64 ParseHumanReadableTimeString(const String & s, uint32 timeType)
    const char * minute = tok();
    const char * second = tok();
 
-#if defined(WIN32) && defined(WINXP)
+#if defined(WIN32)
    SYSTEMTIME st; memset(&st, 0, sizeof(st));
    st.wYear      = (WORD) (year   ? atoi(year)   : 0);
    st.wMonth     = (WORD) (month  ? atoi(month)  : 0);
@@ -1068,14 +1110,8 @@ uint64 ParseHumanReadableTimeString(const String & s, uint32 timeType)
    st.wMinute    = (WORD) (minute ? atoi(minute) : 0);
    st.wSecond    = (WORD) (second ? atoi(second) : 0);
 
-   if (timeType == MUSCLE_TIMEZONE_UTC)
-   {
-      TIME_ZONE_INFORMATION tzi;
-      if (GetTimeZoneInformation(&tzi) != TIME_ZONE_ID_INVALID) (void) MUSCLE_TzSpecificLocalTimeToSystemTime(&tzi, &st);
-   }
-
-   FILETIME fileTime;
-   return (SystemTimeToFileTime(&st, &fileTime)) ? __Win32FileTimeToMuscleTime(fileTime) : 0;
+   uint64 retTimeStamp = 0;
+   return (Win32SystemTimeToMuscleTime(st, timeType, retTimeStamp).IsOK()) ? retTimeStamp : 0;
 #else
    struct tm st; memset(&st, 0, sizeof(st));
    st.tm_sec  = second ? atoi(second)    : 0;
@@ -1084,15 +1120,10 @@ uint64 ParseHumanReadableTimeString(const String & s, uint32 timeType)
    st.tm_mday = day    ? atoi(day)       : 0;
    st.tm_mon  = month  ? atoi(month)-1   : 0;
    st.tm_year = year   ? atoi(year)-1900 : 0;
-   time_t timeS = mktime(&st);
-   if (timeS < 0) return 0;  // we return zero on failure.
-   if (timeType == MUSCLE_TIMEZONE_LOCAL)
-   {
-      struct tm ltm;
-      struct tm * t = muscle_gmtime_r(&timeS, &ltm);
-      if (t) timeS += (timeS-mktime(t));
-   }
-   return SecondsToMicros(timeS);
+   st.tm_isdst = -1;  /* Let mktime() decide whether summer time is in effect */
+
+   const time_t tm = ((uint64)((timeType == MUSCLE_TIMEZONE_UTC) ? mktime(&st) : timegm(&st)));
+   return (tm < 0) ? 0 : SecondsToMicros(tm);
 #endif
 }
 

@@ -45,7 +45,7 @@ int main(int /*argc*/, char ** /*argv*/)
 
    printf("\n");
    LogTime(MUSCLE_LOG_INFO, "Re-inflated Message is:\n");
-   ConstMessageRef reinflatedMsg = InflateMessage(rawMsg);
+   ConstMessageRef reinflatedMsg = InflateMessage(deflatedMsg);
    reinflatedMsg()->Print(stdout);
 
    return 0;
