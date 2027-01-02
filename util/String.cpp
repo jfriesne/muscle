@@ -1251,19 +1251,32 @@ status_t String :: SetFromWideChars(const WCHAR * optWChars, uint32 maxNumWChars
 
 status_t String :: ToWideChars(WCHAR * optOutWChars, uint32 numOutWChars, uint32 * optRetNumOutWChars) const
 {
-   const char * cstr = Cstr();
-   const uint32 len  = Length();
+   const uint32 len = Length();
+   if (len == 0)
+   {
+      // MultiByteToWideChar() errors out if passed a zero-length input, so we'll handle that case ourselves
+      if (optRetNumOutWChars) *optRetNumOutWChars = 1;  // for the NUL terminator
+      if (optOutWChars == NULL) return optRetNumOutWChars ? B_NO_ERROR : B_BAD_ARGUMENT;
+      if (numOutWChars == 0) return B_RESOURCE_LIMIT;
+      optOutWChars[0] = 0;
+      return B_NO_ERROR;
+   }
+   else
+   {
+      const char * cstr = Cstr();
 
-   const uint32 numWCharsNeededNotIncludingZeroShort = MultiByteToWideChar(CP_UTF8, 0, cstr, len, NULL, 0);
-   if (optRetNumOutWChars) *optRetNumOutWChars = numWCharsNeededNotIncludingZeroShort+1;  // we set this even on failure so the caller can try again with a larger (optOutWChars) if he wants
-   if (optOutWChars == NULL) return optRetNumOutWChars ? B_NO_ERROR : B_BAD_ARGUMENT;  // space-query only
-   if (numWCharsNeededNotIncludingZeroShort == 0) return B_ERRNO;
-   if (numOutWChars <= numWCharsNeededNotIncludingZeroShort) return B_RESOURCE_LIMIT;  // not enough space to hold our output!
+      const uint32 numWCharsNeededNotIncludingZeroShort = MultiByteToWideChar(CP_UTF8, 0, cstr, len, NULL, 0);
+      if (numWCharsNeededNotIncludingZeroShort == 0) return B_ERRNO;
 
-   const uint32 numWCharsWrittenNotIncludingZeroShort = MultiByteToWideChar(CP_UTF8, 0, cstr, len, optOutWChars, numOutWChars);
-   if (numWCharsWrittenNotIncludingZeroShort != numWCharsNeededNotIncludingZeroShort) return B_LOGIC_ERROR;  // should never happen but I'm paranoid
-   optOutWChars[numWCharsWrittenNotIncludingZeroShort] = 0;  // make sure output array is NUL-terminated
-   return B_NO_ERROR;
+      if (optRetNumOutWChars) *optRetNumOutWChars = numWCharsNeededNotIncludingZeroShort+1;  // we set this even on failure so the caller can try again with a larger (optOutWChars) if he wants
+      if (optOutWChars == NULL) return optRetNumOutWChars ? B_NO_ERROR : B_BAD_ARGUMENT;  // space-query only
+      if (numOutWChars <= numWCharsNeededNotIncludingZeroShort) return B_RESOURCE_LIMIT;  // not enough space to hold our output!
+
+      const uint32 numWCharsWrittenNotIncludingZeroShort = MultiByteToWideChar(CP_UTF8, 0, cstr, len, optOutWChars, numOutWChars);
+      if (numWCharsWrittenNotIncludingZeroShort != numWCharsNeededNotIncludingZeroShort) return B_LOGIC_ERROR;  // should never happen but I'm paranoid
+      optOutWChars[numWCharsWrittenNotIncludingZeroShort] = 0;  // make sure output array is NUL-terminated
+      return B_NO_ERROR;
+   }
 }
 #endif
 
