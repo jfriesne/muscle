@@ -164,6 +164,9 @@ private:
    SSL_CTX * _ctx;
    SSL     * _ssl;
 
+   ByteBuffer _blockedWriteBytes;  // copy of the bytes we passed to SSL_write() when it last returned a WANT_READ/WANT_WRITE error, or empty if there is no write to retry
+   uint32 _numExtraBytesSent;      // how many bytes SSL_write() has already sent that the caller of Write() doesn't know about yet
+
    bool _shutdownCallAllowed;
    bool _authenticationFailed;
 

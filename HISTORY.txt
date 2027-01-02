@@ -156,6 +156,10 @@ key:  - new feature
    * MiniPacketTunnelIOGateway could send a packet with the wrong
      compression-level in its header after a blocked write, causing the
      receiver to discard the packet's contents.  Fixed.
+   * The Packetized implementation of PlainTextMessageIOGateway::DoOutput()
+     was broken and would trigger an assertion failure.  Fixed.
+   * SSLSocketDataIO is now careful to resend the exact same byte-buffer
+     after OpenSSL tells it that it will need to retry later.
 
 9.94 - Released 10/22/2026
    - Moved the SSL-specific classes out of dataio and iogateway and into

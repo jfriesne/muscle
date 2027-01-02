@@ -33,35 +33,38 @@ DoOutputImplementation(uint32 maxBytes)
       MessageRef nextMsg;
       while(((uint32)totalNumBytesSent.GetByteCount() < maxBytes)&&(PopNextOutgoingMessage(nextMsg).IsOK()))
       {
-         uint32 outBufLen = 1; // the 1 is so that I can have a NUL byte at the end of all the of (outBuf)'s buffer, just to make it easier to print out if I want to
+         uint32 outBufLen = 0;
          const String * nextStr;
          for (uint32 i=0; nextMsg()->FindString(PR_NAME_TEXT_LINE, i, &nextStr).IsOK(); i++) outBufLen += (nextStr->Length() + _eolString.Length());
 
-         ByteBufferRef outBuf = GetByteBufferFromPool(outBufLen);
-         MRETURN_ON_ERROR(outBuf);
-
-         DataFlattener flat(*outBuf());
-         for (uint32 i=0; nextMsg()->FindString(PR_NAME_TEXT_LINE, i, &nextStr).IsOK(); i++)
+         if (outBufLen > 0)
          {
-            flat.WriteBytes(reinterpret_cast<const uint8 *>(nextStr->Cstr()), nextStr->Length());   // Note that we write Length() bytes, NOT FlattenedSize()
-            flat.WriteBytes(reinterpret_cast<const uint8 *>(_eolString()),    _eolString.Length()); // bytes (i.e. we don't write NUL terminator byte)
-         }
+            ByteBufferRef outBuf = GetByteBufferFromPool(outBufLen);
+            MRETURN_ON_ERROR(outBuf);
 
-         const uint8 * outBytes      = outBuf()->GetBuffer();
-         const uint32 numBytesToSend = outBuf()->GetNumBytes()-1;  // don't send the NUL terminator byte; receivers shouldn't rely on it anyway
+            DataFlattener flat(*outBuf());
+            for (uint32 i=0; nextMsg()->FindString(PR_NAME_TEXT_LINE, i, &nextStr).IsOK(); i++)
+            {
+               flat.WriteBytes(reinterpret_cast<const uint8 *>(nextStr->Cstr()), nextStr->Length());   // Note that we write Length() bytes, NOT FlattenedSize()
+               flat.WriteBytes(reinterpret_cast<const uint8 *>(_eolString()),    _eolString.Length()); // bytes (i.e. we don't write NUL terminator byte)
+            }
 
-         PacketDataIO * pdio = GetPacketDataIO();  // guaranteed non-NULL
-         IPAddressAndPort packetDest;
-         const io_status_t subRet = nextMsg()->FindFlat(PR_NAME_PACKET_REMOTE_LOCATION, packetDest).IsOK()
-                                  ? pdio->WriteTo(outBytes, numBytesToSend, packetDest)
-                                  : pdio->Write(  outBytes, numBytesToSend);
-         MTALLY_BYTES_OR_RETURN_ON_ERROR(totalNumBytesSent, subRet);
+            const uint8 * outBytes      = outBuf()->GetBuffer();
+            const uint32 numBytesToSend = outBuf()->GetNumBytes();
 
-         if (subRet.GetByteCount() == 0)
-         {
-            const status_t r = GetOutgoingMessageQueue().AddHead(nextMsg);  // roll back -- no more buffer space to output to.  We'll try again later to send it, maybe
-            if ((r.IsError())&&(totalNumBytesSent.GetByteCount() == 0)) totalNumBytesSent = r;
-            break;
+            PacketDataIO * pdio = GetPacketDataIO();  // guaranteed non-NULL
+            IPAddressAndPort packetDest;
+            const io_status_t subRet = nextMsg()->FindFlat(PR_NAME_PACKET_REMOTE_LOCATION, packetDest).IsOK()
+                                     ? pdio->WriteTo(outBytes, numBytesToSend, packetDest)
+                                     : pdio->Write(  outBytes, numBytesToSend);
+            MTALLY_BYTES_OR_RETURN_ON_ERROR(totalNumBytesSent, subRet);
+
+            if (subRet.GetByteCount() == 0)
+            {
+               const status_t r = GetOutgoingMessageQueue().AddHead(nextMsg);  // roll back -- no more buffer space to output to.  We'll try again later to send it, maybe
+               if ((r.IsError())&&(totalNumBytesSent.GetByteCount() == 0)) totalNumBytesSent = r;
+               break;
+            }
          }
       }
       return totalNumBytesSent;

@@ -16,6 +16,7 @@ SSLSocketDataIO :: SSLSocketDataIO(const ConstSocketRef & sockfd, bool blocking,
    , _forceWriteReadyFlag(false)
    , _ctx(NULL)
    , _ssl(NULL)
+   , _numExtraBytesSent(0)
    , _shutdownCallAllowed(true)
    , _authenticationFailed(false)
 {
@@ -29,6 +30,7 @@ SSLSocketDataIO :: SSLSocketDataIO(const ConstSocketRef & sockfd, bool blocking,
       _ctx = SSL_CTX_new(TLS_method());
       if (_ctx)
       {
+         SSL_CTX_set_mode(_ctx, SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);  // necessary because Write() does its retries from (_blockedWriteBytes)
          if (!blocking) SSL_CTX_set_mode(_ctx, SSL_MODE_ENABLE_PARTIAL_WRITE);
 
          _ssl = SSL_new(_ctx);
@@ -87,6 +89,9 @@ void SSLSocketDataIO :: Shutdown()
       SSL_CTX_free(_ctx);
       _ctx = NULL;
    }
+
+   _blockedWriteBytes.Clear(true);
+   _numExtraBytesSent = 0;
 
    TCPSocketDataIO::Shutdown();
 }
@@ -339,25 +344,52 @@ io_status_t SSLSocketDataIO :: Write(const void * buffer, uint32 size)
    if (_ssl == NULL) return B_BAD_OBJECT;
    if (size == 0) return (int32)0;  // SSL_write() doesn't like a zero buffer-size, but the DataIO API supports it
 
+   if (_numExtraBytesSent > 0)
+   {
+      // These bytes were already sent by a previous call, so all we need to do now is tell the caller about it
+      const uint32 numBytes = muscleMin(size, _numExtraBytesSent);
+      _numExtraBytesSent -= numBytes;
+      return (int32) numBytes;
+   }
+
+   // If SSL_write() previously returned a WANT_READ/WANT_WRITE error, then OpenSSL requires us to retry with the same bytes, and it
+   // will fail the connection if we pass in fewer bytes than before.  Our caller might do that (eg because its bandwidth-allotment got smaller),
+   // so we always retry using our own copy of the original bytes instead.
+   const uint32 callerSize = size;
+   const bool isRetry = (_blockedWriteBytes.GetNumBytes() > 0);
+   if (isRetry)
+   {
+      buffer = _blockedWriteBytes.GetBuffer();
+      size   = _blockedWriteBytes.GetNumBytes();
+   }
+   else if (IsBlockingIOEnabled() == false) size = muscleMin(size, (uint32)SSL3_RT_MAX_PLAIN_LENGTH);  // one TLS record at a time, to limit how much we might have to copy
+
    ERR_clear_error();  // so that any previously gathered errors won't be carried over to this SSL_write() call.
-   const int32 bytes = SSL_write(_ssl, buffer, size);
-   if (bytes > 0)
+   const int32 numBytesWritten = SSL_write(_ssl, buffer, size);
+   if (numBytesWritten > 0)
    {
       _sslState &= ~(SSL_STATE_WRITE_WANTS_READABLE_SOCKET | SSL_STATE_WRITE_WANTS_WRITEABLE_SOCKET);
-      return bytes;
+      _blockedWriteBytes.Clear();
+      if (((uint32)numBytesWritten) > callerSize)
+      {
+         _numExtraBytesSent = ((uint32)numBytesWritten)-callerSize;  // we can't return more than we were asked to send, so we'll report the rest later
+         return (int32) callerSize;
+      }
+      return numBytesWritten;
    }
-   else if (bytes == 0)
+   else if (numBytesWritten == 0)
    {
-      return (SSL_get_error(_ssl, bytes) == SSL_ERROR_ZERO_RETURN) ? B_END_OF_STREAM : B_IO_ERROR;  // connection was terminated
+      return (SSL_get_error(_ssl, numBytesWritten) == SSL_ERROR_ZERO_RETURN) ? B_END_OF_STREAM : B_IO_ERROR;  // connection was terminated
    }
    else
    {
-      const int err = SSL_get_error(_ssl, bytes);
+      const int err = SSL_get_error(_ssl, numBytesWritten);
       if (err == SSL_ERROR_WANT_READ)
       {
          // We have to wait until our socket is readable, and then repeat our SSL_write() call.
          _sslState |=  SSL_STATE_WRITE_WANTS_READABLE_SOCKET;
          _sslState &= ~SSL_STATE_WRITE_WANTS_WRITEABLE_SOCKET;
+         if (isRetry == false) MRETURN_ON_ERROR(_blockedWriteBytes.SetBuffer(size, static_cast<const uint8 *>(buffer)));
          return io_status_t();
       }
       else if (err == SSL_ERROR_WANT_WRITE)
@@ -365,6 +397,7 @@ io_status_t SSLSocketDataIO :: Write(const void * buffer, uint32 size)
          // We have to wait until our socket is writeable, and then repeat our SSL_write() call.
          _sslState &= ~SSL_STATE_WRITE_WANTS_READABLE_SOCKET;
          _sslState |=  SSL_STATE_WRITE_WANTS_WRITEABLE_SOCKET;
+         if (isRetry == false) MRETURN_ON_ERROR(_blockedWriteBytes.SetBuffer(size, static_cast<const uint8 *>(buffer)));
          return io_status_t();
       }
       else
