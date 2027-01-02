@@ -69,6 +69,8 @@ public:
      * @param value the value to imagine placing into this table
      * @param considerOrdering if true, the ordering of the key/value pairs in the two tables will be considered.  Defaults to false.
      * @returns true iff (rhs) would be equal to (*this after a single Put()), or false if they would differ.
+     * @note a limitation of this method's current implementation is:  if (key) is not already present in (*this), then (key)'s future
+     *       position in the iteration-ordering will not be considered in the would-be-equal-decision, even if (considerOrdering) is passed in as true.
      */
    MUSCLE_NODISCARD bool WouldBeEqualToAfterPut(const HashtableBase & rhs, const KeyType & key, const ValueType & value, bool considerOrdering = false) const {return WouldBeEqualToAfterPutOrRemove(rhs, key, &value, considerOrdering);}
 
@@ -86,6 +88,8 @@ public:
      * @param optValue if non-NULL, we'll imagine calling Put(key, *optValue) on this table; if NULL, we'll imagine calling Remove(key) on this table.
      * @param considerOrdering if true, the ordering of the key/value pairs in the tables will be considered.  Defaults to false.
      * @returns true iff (rhs) is equal to (this after a single Put() or Remove()), false if they would differ.
+     * @note a limitation of this method's current implementation is:  if (optValue) is non-NULL and (key) is not already present in (*this), then (key)'s future
+     *       position in the iteration-ordering will not be considered in the would-be-equal-decision, even if (considerOrdering) is passed in as true.
      */
    MUSCLE_NODISCARD bool WouldBeEqualToAfterPutOrRemove(const HashtableBase & rhs, const KeyType & key, const ValueType * optValue, bool considerOrdering = false) const;
 
@@ -2217,10 +2221,20 @@ public:
 
 #ifndef MUSCLE_AVOID_CPLUSPLUS11
    /** @copydoc DoxyTemplate::DoxyTemplate(DoxyTemplate &&) */
-   OrderedKeysHashtable(OrderedKeysHashtable && rhs) MUSCLE_NOEXCEPT : OrderedHashtableType(0, ByKeyEntryCompareFunctorType(_keyCompareFunctor), NULL), _keyCompareFunctor() {this->SwapContents(rhs);}
+   OrderedKeysHashtable(OrderedKeysHashtable && rhs) MUSCLE_NOEXCEPT : OrderedHashtableType(0, ByKeyEntryCompareFunctorType(_keyCompareFunctor), rhs._compareCookie), _keyCompareFunctor()
+   {
+      this->_autoSortEnabled = rhs._autoSortEnabled;
+      this->SwapContents(rhs);
+   }
 
    /** @copydoc DoxyTemplate::operator=(DoxyTemplate &&) */
-   OrderedKeysHashtable & operator=(OrderedKeysHashtable && rhs) MUSCLE_NOEXCEPT {this->SwapContents(rhs); return *this;}
+   OrderedKeysHashtable & operator=(OrderedKeysHashtable && rhs) MUSCLE_NOEXCEPT
+   {
+      this->SwapContents(rhs);
+      muscleSwap(this->_compareCookie,   rhs._compareCookie);    // SwapContents() deliberately doesn't swap these, but a
+      muscleSwap(this->_autoSortEnabled, rhs._autoSortEnabled);  // moved table needs to keep the sort-settings it was sorted with
+      return *this;
+   }
 #endif
 
    typedef typename HashtableBase<KeyType,ValueType,HashFunctorType>::template ByKeyEntryCompareFunctor<KeyCompareFunctorType> ByKeyEntryCompareFunctorType;
@@ -2294,10 +2308,20 @@ public:
 
 #ifndef MUSCLE_AVOID_CPLUSPLUS11
    /** @copydoc DoxyTemplate::DoxyTemplate(DoxyTemplate &&) */
-   OrderedValuesHashtable(OrderedValuesHashtable && rhs) MUSCLE_NOEXCEPT : OrderedHashtableType(0, ByValueEntryCompareFunctorType(_valueCompareFunctor), NULL), _valueCompareFunctor() {this->SwapContents(rhs);}
+   OrderedValuesHashtable(OrderedValuesHashtable && rhs) MUSCLE_NOEXCEPT : OrderedHashtableType(0, ByValueEntryCompareFunctorType(_valueCompareFunctor), rhs._compareCookie), _valueCompareFunctor()
+   {
+      this->_autoSortEnabled = rhs._autoSortEnabled;
+      this->SwapContents(rhs);
+   }
 
    /** @copydoc DoxyTemplate::operator=(DoxyTemplate &&) */
-   OrderedValuesHashtable & operator=(OrderedValuesHashtable && rhs) MUSCLE_NOEXCEPT {this->SwapContents(rhs); return *this;}
+   OrderedValuesHashtable & operator=(OrderedValuesHashtable && rhs) MUSCLE_NOEXCEPT
+   {
+      this->SwapContents(rhs);
+      muscleSwap(this->_compareCookie,   rhs._compareCookie);    // SwapContents() deliberately doesn't swap these, but a
+      muscleSwap(this->_autoSortEnabled, rhs._autoSortEnabled);  // moved table needs to keep the sort-settings it was sorted with
+      return *this;
+   }
 #endif
 
    typedef typename HashtableBase<KeyType,ValueType,HashFunctorType>::template ByValueEntryCompareFunctor<ValueCompareFunctorType> ByValueEntryCompareFunctorType;
@@ -2378,6 +2402,10 @@ WouldBeEqualToAfterPutOrRemove(const HashtableBase & rhs, const KeyType & key, c
       else
       {
          if (rhs.GetNumItems() != (this->GetNumItems()+1)) return false;  // rhs can't be our post-insert-state unless it is exactly one larger than (this)
+
+         const ValueType * hisVal = rhs.Get(key);
+         if ((hisVal == NULL)||(!(*hisVal == *optValue))) return false;  // rhs must have (our new key and our value), not just (our new key and any-value)
+
          return rhs.AreKeysAndValuesASupersetOf(*this, considerOrdering);
       }
    }

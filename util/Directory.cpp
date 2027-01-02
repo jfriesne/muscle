@@ -220,7 +220,8 @@ status_t Directory :: MakeDirectoryForFile(const char * filePath)
    muscleStrncpy(p, filePath, pathLen+1);
    char * lastSep = strrchr(p, GetFilePathSeparator()[0]);
    if (lastSep) *lastSep = '\0';  // truncate the file name
-   const status_t ret = lastSep ? MakeDirectory(p, true) : B_NO_ERROR;  // No directory clauses?  then there's nothing for us to do.
+
+   const status_t ret = ((lastSep)&&(*p)) ? MakeDirectory(p, true) : B_NO_ERROR;  // No directory clauses?  then there's nothing for us to do.
    delete [] p;
    return ret;
 }

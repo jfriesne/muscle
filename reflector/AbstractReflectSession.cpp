@@ -126,6 +126,31 @@ AddOutgoingMessage(const MessageRef & ref)
    return _gateway() ? _gateway()->AddOutgoingMessage(ref) : B_BAD_OBJECT;
 }
 
+#ifdef MUSCLE_ENABLE_SSL
+// RAII magic to make it easier to avoid accidentally losing our SSL credentials when Reconnect() fails
+class SSLSettingsRestorer
+{
+public:
+   SSLSettingsRestorer(SSLSocketDataIORef & oldSSLDataIORef, AbstractMessageIOGateway * gateway) : _oldSSLDataIORef(oldSSLDataIORef), _gateway(gateway) {/* empty */}
+
+   ~SSLSettingsRestorer()
+   {
+      if ((_gateway)&&(_oldSSLDataIORef()))
+      {
+          // roll back SSLDataIO on Reconnect() error
+          _gateway->SetDataIO(_oldSSLDataIORef);
+          _oldSSLDataIORef()->Shutdown();  // just to make sure it won't get re-used in conjunction with a newly created gateway
+      }
+   }
+
+   void Neuter() {_gateway = NULL;}  // note:  do not reset _oldSSLDataIORef here, that would break the success-path!
+
+private:
+   SSLSocketDataIORef & _oldSSLDataIORef;
+   AbstractMessageIOGateway * _gateway;
+};
+#endif
+
 status_t
 AbstractReflectSession ::
 Reconnect()
@@ -147,6 +172,10 @@ Reconnect()
       _gateway()->Reset();                 // set gateway back to its virgin state
    }
 
+#ifdef MUSCLE_ENABLE_SSL
+   SSLSettingsRestorer sslSettingsRestorer(oldSSLDataIORef, _gateway());  // just some RAII magic to make my on-error rollbacks easier to manage
+#endif
+
    _isConnected = _wasConnected = false;
    SetConnectingAsync(false);
 
@@ -165,19 +194,13 @@ Reconnect()
    }
 
    DataIORef io = CreateDataIO(optSock);
-#ifdef MUSCLE_ENABLE_SSL
-   if ((io() == NULL)&&(_gateway())&&(oldSSLDataIORef())) _gateway()->SetDataIO(oldSSLDataIORef);  // roll back on error
-#endif
    MRETURN_ON_ERROR(io);
 
    if (_gateway() == NULL)
    {
       AbstractMessageIOGatewayRef newGateway = CreateGateway();
-#ifdef MUSCLE_ENABLE_SSL
-      if ((newGateway() == NULL)&&(_gateway())&&(oldSSLDataIORef())) _gateway()->SetDataIO(oldSSLDataIORef);  // roll back on error
-#endif
+      MRETURN_ON_ERROR(newGateway);
       _gateway = newGateway;
-      MRETURN_ON_ERROR(_gateway);
    }
 
 #ifdef MUSCLE_ENABLE_SSL
@@ -189,6 +212,8 @@ Reconnect()
       oldSSLDataIORef.Reset();
       io = newSSLDataIORef;
    }
+
+   sslSettingsRestorer.Neuter();  // if we got here, then we don't need to roll back anymore
 #endif
 
    _gateway()->SetDataIO(io);
@@ -203,6 +228,7 @@ Reconnect()
       SetConnectingAsync(doTCPConnect);
    }
    _scratchReconnected = true;   // tells ReflectServer not to shut down our new IO!
+
    return B_NO_ERROR;
 }
 

@@ -141,6 +141,11 @@ key:  - new feature
      base class.  Fixed.
    * Parsing of default-values and field-indices suffixes was broken in
      CreateQueryFilterFromExpression().  Fixed.
+   * WaitCondition::Wait() wouldn't flush the notification counter on
+     a late call (e.g. Wait(0) would return B_TIMED_OUT rather than
+     B_NO_ERROR, even when notifications were queued up from before).  Fixed.
+   * move()'d OrderedKeyHashtables and OrderedValueHashtables would lose their
+     comparison cookies and sort-enabled settings.  Fixed.
 
 9.94 - Released 10/22/2026
    - Moved the SSL-specific classes out of dataio and iogateway and into

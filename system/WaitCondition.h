@@ -236,16 +236,21 @@ private:
       return ret;
    }
 
+   MUSCLE_NODISCARD static uint64 GetMicrosecondsUntilWakeupTime(uint64 wakeupTime)
+   {
+      const uint64 now = GetRunTime64();
+      return (wakeupTime > now) ? (wakeupTime-now) : 0;  // how far in the future the wakeup-time is, in microseconds
+   }
+
    status_t WaitUntilAux(uint64 wakeupTime, uint32 & retNotificationsCount) const
    {
-      int64 timeDeltaMicros = (int64) (wakeupTime-GetRunTime64());  // how far in the future the wakeup-time is, in microseconds
-      if (timeDeltaMicros <= 0) return B_TIMED_OUT;
+      uint64 microsUntilTimeout = GetMicrosecondsUntilWakeupTime(wakeupTime);
 
       status_t ret;
 #if !defined(MUSCLE_AVOID_CPLUSPLUS11)
       {
          std::unique_lock<std::mutex> lockGuard(_conditionMutex);
-         auto timeoutTime = std::chrono::steady_clock::now() + std::chrono::microseconds(timeDeltaMicros);
+         auto timeoutTime = std::chrono::steady_clock::now() + std::chrono::microseconds(microsUntilTimeout);
          if (_conditionVariable.wait_until(lockGuard, timeoutTime, [this](){return (_pendingNotificationsCount>0);}) == false) ret = B_TIMED_OUT;
          if (ret.IsOK()) FlushNotificationsCount(retNotificationsCount);
       }
@@ -256,7 +261,7 @@ private:
          if (clock_gettime(_clockID, &now) != 0) ret = B_ERRNO;
          else
          {
-            const int64 wakeupTimeNanos = SecondsToNanos(now.tv_sec) + (int64)now.tv_nsec + MicrosToNanos(timeDeltaMicros);
+            const uint64 wakeupTimeNanos = SecondsToNanos(now.tv_sec) + (int64)now.tv_nsec + MicrosToNanos(microsUntilTimeout);
             struct timespec then;
             then.tv_sec  = wakeupTimeNanos / SecondsToNanos(1);
             then.tv_nsec = wakeupTimeNanos % SecondsToNanos(1);
@@ -274,10 +279,10 @@ private:
       EnterCriticalSection(&_conditionMutex);
       while(_pendingNotificationsCount == 0)
       {
-         timeDeltaMicros = wakeupTime-GetRunTime64();  // how far in the future the wakeup-time is, in microseconds
-         if ((timeDeltaMicros <= 0)||(SleepConditionVariableCS(&_conditionVariable, &_conditionMutex, (DWORD) MicrosToMillisRoundUp(timeDeltaMicros)) == false))
+         microsUntilTimeout = GetMicrosecondsUntilWakeupTime(wakeupTime);
+         if ((microsUntilTimeout == 0)||(SleepConditionVariableCS(&_conditionVariable, &_conditionMutex, (DWORD) MicrosToMillisRoundUp(microsUntilTimeout)) == false))
          {
-            ret = ((timeDeltaMicros <= 0)||(GetLastError() == ERROR_TIMEOUT)) ? B_TIMED_OUT : B_ERRNO;  // timeout shouldn't ever happen, but just for form's sake
+            ret = ((microsUntilTimeout == 0)||(GetLastError() == ERROR_TIMEOUT)) ? B_TIMED_OUT : B_ERRNO;  // timeout shouldn't ever happen, but just for form's sake
             break;
          }
       }
@@ -287,8 +292,8 @@ private:
       _conditionMutex.lock();
       while(_pendingNotificationsCount == 0)
       {
-         timeDeltaMicros = wakeupTime-GetRunTime64();  // how far in the future the wakeup-time is, in microseconds
-         if ((timeDeltaMicros <= 0)||(_conditionVariable.wait(&_conditionMutex, (unsigned long) MicrosToMillisRoundUp(timeDeltaMicros)) == false))
+         microsUntilTimeout = GetMicrosecondsUntilWakeupTime(wakeupTime);
+         if ((microsUntilTimeout == 0)||(_conditionVariable.wait(&_conditionMutex, (unsigned long) MicrosToMillisRoundUp(microsUntilTimeout)) == false))
          {
             ret = B_TIMED_OUT;
             break;
