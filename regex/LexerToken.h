@@ -86,8 +86,9 @@ public:
    /** returns the B_*_TYPE code representing our value's type, or B_ANY_TYPE on failure/unknown
      * @param explicitCastType the B_*_TYPE value of the explicit-cast present in our subexpression, if known, or B_ANY_TYPE otherwise
      *                         This value is used to guide our determination of what the string's type is.
+     * @param isSigned Pass true iff the value is expected to be a signed value, or false if it is expected to be an unsigned value.
      */
-   uint32 GetValueStringType(uint32 explicitCastType) const;
+   uint32 GetValueStringType(uint32 explicitCastType, bool isSigned) const;
 
    /** Convenience method:  Returns the B_*_TYPE associated with this token if this token is an explicit-cast (eg "(int32)", or B_ANY_TYPE otherwise */
    uint32 GetExplicitCastTypeCode() const;

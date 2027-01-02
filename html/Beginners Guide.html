@@ -778,10 +778,21 @@ If you don't supply an explicit-cast, some heuristics will be used to determine 
 	sober == false       # type (bool) inferred due to "false" keyword
 	age >= 21f           # type (float) inferred due to numbers followed by 'f' suffix
 	age >= 21.3          # type (double) inferred due to numbers including a dot
+	age >= 1e5           # type (double) inferred due to the e infix suffix
 	age >= "twenty-one"  # type (string) inferred due to quotes
 	age >= twenty-one    # type (string) inferred due to non-numeric chars at start of value
 	age >= 21            # type (int32) inferred as a reasonable(?) default type
+	age >= 21000L        # type (int64) inferred due to the L suffix
 	sober == true        # type (bool) inferred due to "true" keyword
+</pre>
+
+Note that for integers, numbers starting with a leading '0' will be interpreted as either
+octal or hexadecimal, depending on whether or not they also contain an 'x':
+
+<pre>
+	age >= 21            # 21, old enough to drink
+	age >= 0x21          # 33, old enough to know better
+	age >= 021           # 17, not old enough for either
 </pre>
 
 When you want to join more than one of these predicates together you can do so in the obvious way, using

@@ -135,7 +135,7 @@ uint32 ValueExistsQueryFilter :: CalculateChecksum() const
 
 bool ValueExistsQueryFilter :: IsEqualTo(const QueryFilter & rhs) const
 {
-   const ValueExistsQueryFilter * verhs = QueryFilter::IsEqualTo(rhs) ? dynamic_cast<const ValueExistsQueryFilter *>(&rhs) : NULL;
+   const ValueExistsQueryFilter * verhs = ValueQueryFilter::IsEqualTo(rhs) ? dynamic_cast<const ValueExistsQueryFilter *>(&rhs) : NULL;
    return ((verhs)&&(_typeCode == verhs->_typeCode));
 }
 
@@ -731,13 +731,13 @@ static void EnsureStrlenArrayInitialized()
 }
 
 template<typename T> T GetValueAs(const String & v);
-template<> bool   GetValueAs(const String & v) {return    ParseBool(v());}
-template<> double GetValueAs(const String & v) {return         atof(v());}
-template<> float  GetValueAs(const String & v) {return (float) atof(v());}
-template<> int64  GetValueAs(const String & v) {return        Atoll(v());}
-template<> int32  GetValueAs(const String & v) {return (int32) atol(v());}
-template<> int16  GetValueAs(const String & v) {return (int16) atol(v());}
-template<> int8   GetValueAs(const String & v) {return (int8)  atol(v());}
+template<> bool   GetValueAs(const String & v) {return      ParseBool(v());}
+template<> double GetValueAs(const String & v) {return         strtod(v(), NULL);}
+template<> float  GetValueAs(const String & v) {return (float) strtod(v.WithoutSuffix('f', 1)(), NULL);}
+template<> int64  GetValueAs(const String & v) {return        strtoll(v(), NULL, 0);}
+template<> int32  GetValueAs(const String & v) {return (int32) strtol(v(), NULL, 0);}
+template<> int16  GetValueAs(const String & v) {return (int16) strtol(v(), NULL, 0);}
+template<> int8   GetValueAs(const String & v) {return (int8)  strtol(v(), NULL, 0);}
 
 template<> Point GetValueAs(const String & v)
 {
@@ -760,11 +760,38 @@ template<> Rect GetValueAs(const String & v)
                bStr ? (float) atof(bStr) : 0.0f);
 }
 
+static bool IsValidFloatingPointString(const char * s, uint32 numItems=1)
+{
+   if (numItems > 1)
+   {
+      StringTokenizer tok(s, ",,");
+      for (uint32 i=0; i<numItems; i++)
+      {
+         const char * t = tok();
+         if ((t == NULL)||(IsValidFloatingPointString(String(t).WithoutSuffix('f', 1)(), 1) == false)) return false;
+      }
+      return (tok()==NULL);
+   }
+   else
+   {
+      char * endptr = NULL;
+      (void) strtod(s, &endptr);
+      return ((endptr)&&(endptr != s)&&(*endptr == '\0'));
+   }
+}
+
+static bool IsValidIntegerString(const char * s, bool is64Bit, bool isSigned)
+{
+   char * endptr = NULL;
+   const long long v = strtoll(s, &endptr, 0);
+   return ((endptr)&&(endptr != s)&&(*endptr == '\0')&&((is64Bit)||(muscleInRange(v, isSigned?-2147483648LL:0, isSigned?2147483647LL:4294967295LL))));
+}
+
 // returns the B_*_TYPE code representing our value's type, or B_ANY_TYPE on failure/unknown
-uint32 LexerToken :: GetValueStringType(uint32 explicitCastType) const
+uint32 LexerToken :: GetValueStringType(uint32 explicitCastType, bool isSigned) const
 {
    if (_tok != LTOKEN_USERSTRING) return B_ANY_TYPE;
-   if (_wasQuoted) return (explicitCastType == B_ANY_TYPE) ? B_STRING_TYPE : B_ANY_TYPE;  // (int16)"hi" is too weird to let slide
+   if (_wasQuoted) return ((explicitCastType == B_ANY_TYPE)||(explicitCastType == B_STRING_TYPE)) ? B_STRING_TYPE : B_ANY_TYPE;  // (int16)"hi" is too weird to let slide
    if (explicitCastType != B_ANY_TYPE) return explicitCastType;
    if ((_valStr.EqualsIgnoreCase("true"))||(_valStr.EqualsIgnoreCase("false"))) return B_BOOL_TYPE;
 
@@ -775,16 +802,21 @@ uint32 LexerToken :: GetValueStringType(uint32 explicitCastType) const
       {
          case 0:
          {
-                 if (_valStr.EndsWith('f')) return B_FLOAT_TYPE;
-            else if (_valStr.Contains('.')) return B_DOUBLE_TYPE;
-            else return B_INT32_TYPE;  // I guess this is a good default?
+            const bool isHex  = (_valStr.GetNumInstancesOf('x')==1) || (_valStr.GetNumInstancesOf('X')==1);
+            const bool hasExp = (_valStr.GetNumInstancesOf('e')==1) || (_valStr.GetNumInstancesOf('E')==1);
+
+                 if (((isHex == false)&&(_valStr.EndsWith('f')))&&(IsValidFloatingPointString(_valStr.WithoutSuffix('f', 1)()))) return B_FLOAT_TYPE;
+            else if ((isHex == false)&&((hasExp)||(_valStr.Contains('.')))&&(IsValidFloatingPointString(_valStr())))             return B_DOUBLE_TYPE;
+            else if ((_valStr.EndsWith("L"))&&(IsValidIntegerString(_valStr.WithoutSuffix('L',1)(), true, isSigned)))            return B_INT64_TYPE;
+            else if (IsValidIntegerString(_valStr(), false, isSigned))                                                           return B_INT32_TYPE;
          }
          break;
 
-         case 1:  return B_POINT_TYPE;
-         case 3:  return B_RECT_TYPE;
-         default: return B_ANY_TYPE;
+         case 1:  if (IsValidFloatingPointString(_valStr(), 2)) return B_POINT_TYPE; break;
+         case 3:  if (IsValidFloatingPointString(_valStr(), 4)) return B_RECT_TYPE;  break;
+         default: /* empty */                                                        break;
       }
+      return B_ANY_TYPE;  // fail!
    }
    else return _valStr.HasChars() ? B_STRING_TYPE : B_ANY_TYPE;
 }
@@ -888,26 +920,75 @@ uint8 LexerToken :: GetNumericQueryFilterOp() const
 
 #define RETURN_ON_SYNONYM_FOR_TOKEN(s, syn, theTok) {if (Strncasecmp(s, syn, sizeof(syn)-1) == 0) {retNumCharsConsumed = (uint32)(sizeof(syn)-1); return theTok;}}
 
-static int32 GetMatchingToken(const char * s, uint32 & retNumCharsConsumed)
+static int32 GetMatchingToken(const char * s, uint32 & retNumCharsConsumed, bool prevCharWasAlpha)
 {
    for (int32 i=ARRAYITEMS(_tokStrs)-1; i>=0; i--)
    {
       const char * ts    = _tokStrs[i];
       const uint32 tsLen = _tokStrlens[i];
-      if ((tsLen > 0)&&(Strncasecmp(s, ts, tsLen) == 0)) {retNumCharsConsumed = tsLen; return i;}
+
+      if ((tsLen == 0)||(Strncasecmp(s, ts, tsLen) != 0))                                      continue;
+      if ((prevCharWasAlpha)&&(muscleIsAlpha(ts[0])))                                          continue;  // don't match keywords in the middle of a word
+      if ((i == LTOKEN_WHAT)&&((s[tsLen] == '\0')||(strchr(" \t\r\n=!<>", s[tsLen]) == NULL))) continue;  // don't match e.g. "whatever"
+
+      retNumCharsConsumed = tsLen;
+      return i;
    }
 
    // Some special-case synonyms, just to be user-friendly
-   RETURN_ON_SYNONYM_FOR_TOKEN(s, "and ",    LTOKEN_AND);  // trailing space is intentional
-   RETURN_ON_SYNONYM_FOR_TOKEN(s, "or ",     LTOKEN_OR);   // ditto
-   RETURN_ON_SYNONYM_FOR_TOKEN(s, "xor ",    LTOKEN_XOR);  // ditto
-   RETURN_ON_SYNONYM_FOR_TOKEN(s, "not ",    LTOKEN_NOT);  // ditto
-   RETURN_ON_SYNONYM_FOR_TOKEN(s, "equals ", LTOKEN_EQ);   // ditto
-   RETURN_ON_SYNONYM_FOR_TOKEN(s, "is ",     LTOKEN_EQ);   // ditto
-   RETURN_ON_SYNONYM_FOR_TOKEN(s, "=",       LTOKEN_EQ);   // lack of trailing space is intentional
+   if (prevCharWasAlpha == false)
+   {
+      RETURN_ON_SYNONYM_FOR_TOKEN(s, "and ",    LTOKEN_AND);  // trailing space is intentional
+      RETURN_ON_SYNONYM_FOR_TOKEN(s, "or ",     LTOKEN_OR);   // ditto
+      RETURN_ON_SYNONYM_FOR_TOKEN(s, "xor ",    LTOKEN_XOR);  // ditto
+      RETURN_ON_SYNONYM_FOR_TOKEN(s, "not ",    LTOKEN_NOT);  // ditto
+      RETURN_ON_SYNONYM_FOR_TOKEN(s, "equals ", LTOKEN_EQ);   // ditto
+      RETURN_ON_SYNONYM_FOR_TOKEN(s, "is ",     LTOKEN_EQ);   // ditto
+   }
+   RETURN_ON_SYNONYM_FOR_TOKEN(s, "=", LTOKEN_EQ);   // lack of trailing space is intentional
 
    retNumCharsConsumed = 0;
    return -1;
+}
+
+// similar to strchr(s, '\"') except this version is smart enough to skip past backslash-escaped quotes
+static const char * FindEndQuote(const char * s)
+{
+   bool lastCharWasBackslash = false;
+   while(*s)
+   {
+      const char c = *s;
+      const bool isBackslash = ((c == '\\')&&(lastCharWasBackslash == false));
+      if ((lastCharWasBackslash == false)&&(c == '\"')) return s;
+      lastCharWasBackslash = isBackslash;
+      s++;
+   }
+   return NULL;
+}
+
+// Returns a String that is the same as its argument, except without any quote-escape backslashes
+static String RemoveQuoteMarkEscapeChars(const char * s)
+{
+   String ret;
+
+   bool lastCharWasBackslash = false;
+   while(*s)
+   {
+      const char c = *s;
+      const bool isBackslash = ((c == '\\')&&(lastCharWasBackslash == false));
+      if (((c == '\"')||(c == '\\'))&&(lastCharWasBackslash)) ret--;
+      lastCharWasBackslash = isBackslash;
+      ret += c;
+      s++;
+   }
+   return ret;
+}
+
+static bool PrevCharWasPartOfFieldName(const char * s, const String & expression)
+{
+   const char prevChar = (s > expression()) ? *(s-1) : '\0';
+   if (muscleIsAlnum(prevChar)) return true;
+   return (prevChar == '_');
 }
 
 class Lexer
@@ -925,7 +1006,7 @@ public:
          // Try to find the next fixed-format token
          const char * s = _expression()+_curPos;
          uint32 numCharsInToken = 0;
-         const int32 matchedTok = GetMatchingToken(s, numCharsInToken);
+         const int32 matchedTok = GetMatchingToken(s, numCharsInToken, PrevCharWasPartOfFieldName(s, _expression));
          if (matchedTok >= 0)
          {
             _curPos += numCharsInToken;
@@ -939,11 +1020,13 @@ public:
             case '\"':
             {
                s++;  // move past initial quote
-               const char * endQuote = strchr(s, '\"');
-               if (endQuote == NULL) return B_BAD_DATA;  // no closing quote
 
-               retTok   = LexerToken(String(s, (uint32) (endQuote-s)), true);
-               _curPos += retTok.GetValueString().Length()+2;  // +2 for the two quotes
+               const char * endQuote = FindEndQuote(s);
+               if (endQuote == NULL) return B_ERROR("Unbalanced quote mark");  // no closing quote
+
+               const String quotedStringWithEscapes(s, (uint32) (endQuote-s));
+               retTok   = LexerToken(RemoveQuoteMarkEscapeChars(quotedStringWithEscapes()), true);
+               _curPos += quotedStringWithEscapes.Length()+2;  // +2 for the two quotes
             }
             return B_NO_ERROR;
 
@@ -958,7 +1041,7 @@ public:
                const char * t = s;
                while(1)  // we'll handle the NUL char in the if statement below
                {
-                  if (((*t == '\0')||(muscleIsSpace(*t)))||(GetMatchingToken(t, numCharsInToken) >= 0))
+                  if (((*t == '\0')||(muscleIsSpace(*t)))||(GetMatchingToken(t, numCharsInToken, PrevCharWasPartOfFieldName(t, _expression)) >= 0))
                   {
                      retTok   = LexerToken(String(s, (uint32) (t-s)), false);
                      _curPos += retTok.GetValueString().Length();
@@ -970,7 +1053,8 @@ public:
             break;
          }
       }
-      return B_DATA_NOT_FOUND;
+
+      return B_END_OF_STREAM;
    }
 
 private:
@@ -980,7 +1064,7 @@ private:
 
 static ConstQueryFilterRef MaybeNegate(bool doNegate, const ConstQueryFilterRef & qf) {return ((doNegate)&&(qf())) ? QueryFilterRef(new NorQueryFilter(qf)) : qf;}
 
-static ConstQueryFilterRef CreateQueryFilterFromExpressionAux(Lexer & lexer, const ISubexpressionFactory & sef)
+static ConstQueryFilterRef CreateQueryFilterFromExpressionAux(Lexer & lexer, const ISubexpressionFactory & sef, uint32 parenNestCount)
 {
    Queue<LexerToken> localToks;
 
@@ -989,10 +1073,17 @@ static ConstQueryFilterRef CreateQueryFilterFromExpressionAux(Lexer & lexer, con
 
    ConstQueryFilterRef subRef;  // if we recurse downwards into a (subexpression), we'll place the result here
 
-   bool keepGoing = true, isNegated = false;
+   bool keepGoing = true, isNegated = false, sawRightParen = false;
    LexerToken nextTok;
-   while((keepGoing)&&(lexer.GetNextToken(nextTok).IsOK()))
+   while(keepGoing)
    {
+      const status_t lexRet = lexer.GetNextToken(nextTok);
+      if (lexRet.IsError())
+      {
+         if (lexRet == B_END_OF_STREAM) break;
+                                   else return lexRet;
+      }
+
       switch(nextTok.GetToken())
       {
          case LTOKEN_NOT:
@@ -1002,12 +1093,13 @@ static ConstQueryFilterRef CreateQueryFilterFromExpressionAux(Lexer & lexer, con
 
          case LTOKEN_LPAREN:          // (
             if ((subRef())||(localToks.HasItems())) return B_ERROR("'(' must be the first token in a subexpression");
-            subRef = CreateQueryFilterFromExpressionAux(lexer, sef);
+            subRef = CreateQueryFilterFromExpressionAux(lexer, sef, parenNestCount+1);
             MRETURN_ON_ERROR(subRef);
          break;
 
          case LTOKEN_RPAREN:          // )
-            if ((subRef())&&(conjunctionRef() == NULL)&&(localToks.IsEmpty())) return B_ERROR("')' must not be the first token in a subexpression");
+            if (parenNestCount == 0) return B_ERROR("Unbalanced right-parenthesis");
+            sawRightParen = true;
             keepGoing = false; // our subexpression ends here
          break;
 
@@ -1042,6 +1134,8 @@ static ConstQueryFilterRef CreateQueryFilterFromExpressionAux(Lexer & lexer, con
          break;
       }
    }
+
+   if ((parenNestCount > 0)&&(sawRightParen == false)) return B_ERROR("Unbalanced left-parenthesis");
 
    if (conjunctionRef())
    {
@@ -1084,7 +1178,7 @@ static ConstQueryFilterRef CreateQueryFilterFromExpressionAux(Lexer & lexer, con
          const LexerToken & fieldNameTok = localToks[1];
          MRETURN_ON_ERROR(fieldNameTok.ParseFieldName(fieldName, valueIndexInField, NULL));
 
-         return MaybeNegate(isNegated, sef.CreateSubexpression(fieldNameTok, valueIndexInField, firstTok, LexerToken(), explicitCastType, LexerToken(), true));
+         return MaybeNegate(isNegated, sef.CreateSubexpression(fieldName /*NOT fieldNameTok!*/, valueIndexInField, firstTok, LexerToken(), explicitCastType, LexerToken(), true));
       }
       break;
 
@@ -1094,15 +1188,17 @@ static ConstQueryFilterRef CreateQueryFilterFromExpressionAux(Lexer & lexer, con
          const LexerToken & infixOpTok   = localToks[1];
          const LexerToken & valTok       = localToks[2];
 
+         const bool isWhat = (fieldNameTok.GetToken() == LTOKEN_WHAT);
+
          String fieldName;
          uint32 valueIndexInField = 0;
          LexerToken optDefaultValue;
-         if (fieldNameTok.GetToken() != LTOKEN_WHAT) MRETURN_ON_ERROR(fieldNameTok.ParseFieldName(fieldName, valueIndexInField, &optDefaultValue));
+         if (isWhat == false) MRETURN_ON_ERROR(fieldNameTok.ParseFieldName(fieldName, valueIndexInField, &optDefaultValue));
 
-         const uint32 valueType = valTok.GetValueStringType(explicitCastType);
+         const uint32 valueType = valTok.GetValueStringType(explicitCastType, !isWhat);
          if (valueType == B_ANY_TYPE) return B_ERROR("Unable to determine type of value-token at end of subexpression");
 
-         return MaybeNegate(isNegated, sef.CreateSubexpression(fieldNameTok, valueIndexInField, infixOpTok, valTok, valueType, optDefaultValue, true));
+         return MaybeNegate(isNegated, sef.CreateSubexpression(isWhat ? fieldNameTok : fieldName, valueIndexInField, infixOpTok, valTok, valueType, optDefaultValue, true));
       }
    }
 
@@ -1115,7 +1211,7 @@ ConstQueryFilterRef CreateQueryFilterFromExpression(const String & expression, c
    if (optSubexpressionFactory == NULL) optSubexpressionFactory = &defSef;
 
    Lexer lexer(expression);
-   return CreateQueryFilterFromExpressionAux(lexer, *optSubexpressionFactory);
+   return CreateQueryFilterFromExpressionAux(lexer, *optSubexpressionFactory, 0);
 }
 
 template<typename NQFType> QueryFilterRef GetNumericQueryFilter(const LexerToken & infixOpTok, const String & fieldName, uint32 subIdx, const LexerToken & valTok, const LexerToken & optDefaultValue)
@@ -1143,6 +1239,7 @@ ConstQueryFilterRef DefaultSubexpressionFactory :: CreateSubexpression(const Lex
 {
    ConstQueryFilterRef ret;
 
+
    if (opTok.GetToken() == LTOKEN_EXISTS) ret.SetRef(new ValueExistsQueryFilter(fieldNameTok.GetValueString(), valueType, valueIndexInField));
    else
    {
@@ -1152,7 +1249,7 @@ ConstQueryFilterRef DefaultSubexpressionFactory :: CreateSubexpression(const Lex
          {
             if (valueType != B_INT32_TYPE) return B_ERROR("'what' keyword requires a value of type int32");
 
-            const uint32 whatVal = (uint32) Atoull(valTok.GetValueString()());
+            const uint32 whatVal = (uint32) strtoull(valTok.GetValueString()(), NULL, 0);  // using strtoull() to support hex/octal as well as decimal
 
             bool impossible = false;
             uint32 minWhat = 0, maxWhat = MUSCLE_NO_LIMIT;
@@ -1168,11 +1265,13 @@ ConstQueryFilterRef DefaultSubexpressionFactory :: CreateSubexpression(const Lex
 
                case LTOKEN_GT:
                   if (whatVal == MUSCLE_NO_LIMIT) impossible = true;   // there are no what-codes greater than MUSCLE_NO_LIMIT!
-                                             else    minWhat = (whatVal+1);
+                                             else minWhat = (whatVal+1);
                break;
 
                case LTOKEN_LEQ: maxWhat = whatVal;           break;
                case LTOKEN_GEQ: minWhat = whatVal;           break;
+
+               default:  return B_ERROR("Unsupported infix operator after 'what' keyword");
             }
 
             if (impossible) ret.SetRef(new WhatCodeQueryFilter(1, 0));  // will never return true, because the requested condition is impossible

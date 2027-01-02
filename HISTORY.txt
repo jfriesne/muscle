@@ -35,6 +35,9 @@ key:  - new feature
    - Added an EscapeSimplePatternTokens() function to StringMatcher.{cp,h} to
      make the distinction between simple-globbing semantics and regex semantics clearer.
    - Added testsimplepattern.cpp to complement testregex.cpp.
+   - CreateQueryFilterFromExpression() now properly handles escaped quotes
+     inside of string-literal field values.
+   - The parsing in CreateQueryFilterFromExpression() has been improved considerably.
    o IsRegexToken() now returns true for '.', as dots are single-char regex wildcards.
    o Added a (escapedCharsDontCount) boolean argument to HasRegexTokens().
    o SSLSignedPacketProxyDataIO now drops packets that it sent itself,
@@ -134,6 +137,10 @@ key:  - new feature
    * Fixed WillUnsignedAddOverflow() to return accurate results even in the
      face of implicit type-promotion of small integer types.
    * Fixed a potential CPU spin in the EmscriptenWebSocketDataIO class.
+   * ValueExistsQueryFilter::IsEqualTo() was calling up to the wrong
+     base class.  Fixed.
+   * Parsing of default-values and field-indices suffixes was broken in
+     CreateQueryFilterFromExpression().  Fixed.
 
 9.94 - Released 10/22/2026
    - Moved the SSL-specific classes out of dataio and iogateway and into
